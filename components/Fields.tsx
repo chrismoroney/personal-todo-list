@@ -1,0 +1,37 @@
+import type { Label, Repeat } from "@/lib/types";
+
+export type Details = { label_id: string | null; due: string | null; priority: number; repeat: Repeat };
+
+export const PRIORITIES = ["No priority", "Low", "Medium", "High"];
+export const REPEATS: Record<Repeat, string> = {
+  none: "Doesn't repeat", daily: "Every day", weekdays: "Every weekday", weekly: "Every week", monthly: "Every month",
+};
+
+/** Label, date, priority and repeat controls, shared by quick add and the edit window. */
+export function Fields({ id, value, labels, onChange }: {
+  id: string; value: Details; labels: Label[]; onChange: (v: Partial<Details>) => void;
+}) {
+  return (
+    <div className="fields">
+      <label>Label
+        <select id={`${id}-label`} value={value.label_id ?? ""} onChange={(e) => onChange({ label_id: e.target.value || null })}>
+          <option value="">No label</option>
+          {labels.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+        </select>
+      </label>
+      <label>Due
+        <input id={`${id}-due`} type="date" value={value.due ?? ""} onChange={(e) => onChange({ due: e.target.value || null })} />
+      </label>
+      <label>Priority
+        <select id={`${id}-priority`} value={value.priority} onChange={(e) => onChange({ priority: Number(e.target.value) })}>
+          {PRIORITIES.map((p, i) => <option key={p} value={i}>{p}</option>)}
+        </select>
+      </label>
+      <label>Repeat
+        <select id={`${id}-repeat`} value={value.repeat} onChange={(e) => onChange({ repeat: e.target.value as Repeat })}>
+          {Object.entries(REPEATS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </select>
+      </label>
+    </div>
+  );
+}

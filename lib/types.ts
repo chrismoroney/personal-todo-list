@@ -1,0 +1,17 @@
+export type Repeat = "none" | "daily" | "weekdays" | "weekly" | "monthly";
+
+export type Label = { id: string; name: string; color: string; created_at: string };
+
+export type Task = {
+  id: string;
+  title: string;
+  notes: string;
+  label_id: string | null;
+  due: string | null; // YYYY-MM-DD, a local calendar date
+  priority: number; // 0 none, 1 low, 2 medium, 3 high
+  repeat: Repeat;
+  repeat_day: number | null;
+  repeat_from: string | null;
+  completed_at: string | null;
+  created_at: string;
+};

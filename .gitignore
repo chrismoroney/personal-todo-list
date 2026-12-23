@@ -1,0 +1,14 @@
+node_modules/
+.next/
+out/
+build/
+coverage/
+.vercel
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store
+*.log
+
+# Keys stay on your machine and in Vercel, never in git
+.env*
+!.env.example

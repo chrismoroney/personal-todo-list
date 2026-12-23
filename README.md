@@ -1,0 +1,61 @@
+# Personal to-do list
+
+A to-do planner for phone and computer, with labels, due dates, priorities, repeating tasks and search. It's a Next.js app that stores its data in Supabase and can be hosted on Vercel.
+
+## Try it now
+
+You need Node.js 22.18 or newer.
+
+```bash
+npm install
+npm run dev
+```
+
+Open http://localhost:3000. Until you connect a database, the app runs in demo mode and saves tasks only in that browser. Demo tasks don't move to the database later.
+
+## Connect the database
+
+1. Create a project at [supabase.com](https://supabase.com).
+2. Open **SQL Editor**, paste in all of [`supabase/schema.sql`](supabase/schema.sql), and run it once.
+3. Go to **Authentication > Users**, add a user with your email and a strong password, and choose to auto-confirm it. This is your login for the app. It gets the Work, Personal, Exercise and Misc labels.
+4. Go to **Authentication > Sign In / Providers** and turn off **Allow new users to sign up**, so that nobody else can make an account.
+5. Copy the example settings file, then fill in the project URL and publishable key. The **Connect** button at the top of your project shows both.
+
+   ```bash
+   cp .env.example .env.local
+   ```
+
+6. Restart `npm run dev` and sign in.
+
+Git ignores `.env.local`. Use only the publishable key: a secret or `service_role` key would give anyone who opens the site full access to your data.
+
+## Put it online
+
+1. Push this repo to GitHub.
+2. In [Vercel](https://vercel.com), import the repo.
+3. Add the same two settings from `.env.local` as environment variables, then deploy. If you add or change them later, redeploy.
+
+Each push to `main` then updates the site. On a phone, open the site and choose **Add to Home Screen**.
+
+## Quick add
+
+Type everything on one line, such as `Call the dentist #personal @fri !high`.
+
+| Type | For |
+| --- | --- |
+| `#work` | A label. The first few letters are enough. For a name with spaces, use dashes: `#side-project` |
+| `@today` `@tomorrow` `@fri` `@12/30` | A due date. `12/30` is month, then day |
+| `!low` `!med` `!high` | A priority |
+
+When you finish a repeating task, the next one is created. If you missed a few, it skips ahead to the next date after today.
+
+## Where things are
+
+| Path | What it holds |
+| --- | --- |
+| `components/Planner.tsx` | The main screen |
+| `lib/store.ts` | Reading and writing, for both Supabase and demo mode |
+| `lib/dates.ts`, `lib/parse.ts` | Repeat rules and quick add |
+| `supabase/schema.sql` | Tables and access rules |
+
+Run `npm test` for the repeat and quick add tests, and `npm run build` to check the whole app.
