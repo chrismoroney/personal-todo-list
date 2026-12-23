@@ -1,14 +1,14 @@
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#fff, #16140e);
-  --ink: light-dark(#1c1808, #f4efdf);
-  --soft: light-dark(#665f4a, #b5ad95);
-  --line: light-dark(#e2dcc8, #3a3526);
-  --field: light-dark(#fff, #211e15);
-  --sun: light-dark(#ffd23f, #4a3a06);
-  --sun-ink: light-dark(#1c1808, #ffe79a);
-  --act: light-dark(#1c1808, #ffd23f);
-  --act-ink: light-dark(#fff, #1c1808);
+  --bg: light-dark(#fff, #171010);
+  --ink: light-dark(#1f1211, #f6eae8);
+  --soft: light-dark(#6b5856, #bba7a4);
+  --line: light-dark(#e8d9d7, #402c2a);
+  --field: light-dark(#fff, #231817);
+  --brand: light-dark(#d01c0c, #5e110a);
+  --brand-ink: light-dark(#fff, #ffdcd6);
+  --act: light-dark(#1f1211, #ff6a55);
+  --act-ink: light-dark(#fff, #1f1211);
   --bad: light-dark(#bf2f14, #ff8f73);
 }
 * { box-sizing: border-box; min-width: 0; }
@@ -28,17 +28,18 @@ i { display: inline-block; flex: none; width: 10px; height: 10px; border-radius:
 .hint { color: var(--soft); font-size: 14px; }
 .loading { padding: 20vh 16px; text-align: center; display: grid; gap: 16px; justify-items: center; }
 
-header { background: var(--sun); color: var(--sun-ink); padding-block: 24px 20px; }
+header { background: var(--brand); color: var(--brand-ink); padding-block: 24px 20px; }
+header :focus-visible { outline-color: #fff; }
 .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
 h1 { font-size: clamp(28px, 6vw, 44px); line-height: 1.05; font-weight: 750; letter-spacing: -.02em; }
 .plain { flex: none; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 .week button { display: grid; justify-items: center; align-content: center; padding: 8px 0; min-height: 84px; font-size: 14px; }
-.week button:hover { background: light-dark(#ffffff70, #ffffff14); }
-.week button[aria-pressed=true] { background: light-dark(#fff, #16140e); }
+.week button:hover { background: light-dark(#ffffff24, #ffffff14); }
+.week button[aria-pressed=true] { background: var(--bg); color: var(--ink); }
 .week b { font-size: 24px; line-height: 1.15; }
 .dots { display: flex; gap: 3px; height: 8px; margin-top: 4px; }
-.dots i { width: 7px; height: 7px; }
+.dots i { width: 8px; height: 8px; border: 1px solid #fff; }
 
 main.wrap { padding-block: 24px 120px; }
 .demo { margin-bottom: 16px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; }
@@ -67,7 +68,7 @@ h3 { font-size: 16px; margin-top: 20px; }
 .check { flex: none; width: 44px; min-height: 52px; padding-top: 14px; cursor: pointer; }
 .check input { appearance: none; width: 24px; height: 24px; min-height: 0; margin: 0; padding: 0; border: 2px solid var(--soft); border-radius: 50%; cursor: pointer; }
 .check input:checked { border-color: var(--act); background: var(--act) no-repeat center/16px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3.2L13 5' fill='none' stroke='%23fff' stroke-width='2.4'/%3E%3C/svg%3E"); }
-@media (prefers-color-scheme: dark) { .check input:checked { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3.2L13 5' fill='none' stroke='%231c1808' stroke-width='2.4'/%3E%3C/svg%3E"); } }
+@media (prefers-color-scheme: dark) { .check input:checked { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3.2L13 5' fill='none' stroke='%231f1211' stroke-width='2.4'/%3E%3C/svg%3E"); } }
 .task { flex: 1; display: grid; gap: 2px; align-content: center; text-align: left; padding: 12px 0; border-radius: 4px; }
 .task strong { font-weight: 550; font-size: 17px; line-height: 1.35; overflow-wrap: anywhere; }
 .task:hover strong { text-decoration: underline; text-underline-offset: 3px; }
@@ -95,7 +96,7 @@ dialog .newlabel { display: flex; gap: 8px; margin-block: 14px 8px; }
 .toast p { pointer-events: auto; display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 18px; min-height: 52px; border-radius: 10px; background: var(--act); color: var(--act-ink); }
 .toast button { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 
-.signin { min-height: 100dvh; display: grid; place-items: center; padding: 16px; background: var(--sun); }
+.signin { min-height: 100dvh; display: grid; place-items: center; padding: 16px; background: var(--brand); }
 .signin form { width: min(400px, 100%); display: grid; gap: 16px; padding: 28px; border-radius: 14px; background: var(--bg); }
 .signin h1 { font-size: 32px; }
 
