@@ -23,6 +23,17 @@ test("monthly repeats keep the 31st after a short month", () => {
   assert.equal(nextDue("2027-02-28", "monthly", "2027-02-28", 31), "2027-03-31");
 });
 
+test("yearly repeats keep the same month and day", () => {
+  assert.equal(nextDue("2027-02-03", "yearly", "2027-02-03", 3), "2028-02-03");
+  assert.equal(nextDue("2027-02-03", "yearly", today, 3), "2028-02-03"); // finished early
+  assert.equal(nextDue("2024-02-03", "yearly", today, 3), "2027-02-03"); // overdue
+});
+
+test("yearly repeats on February 29 come back in leap years", () => {
+  assert.equal(nextDue("2028-02-29", "yearly", "2028-02-29", 29), "2029-02-28");
+  assert.equal(nextDue("2031-02-28", "yearly", "2031-02-28", 29), "2032-02-29");
+});
+
 test("quick add reads labels, dates and priority", () => {
   assert.deepEqual(parseQuickAdd("Call dentist #pers @fri !high", labels, today),
     { title: "Call dentist", label_id: "1", due: "2026-12-25", priority: 3 });

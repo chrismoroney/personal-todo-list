@@ -1,4 +1,4 @@
-export type Repeat = "none" | "daily" | "weekdays" | "weekly" | "monthly";
+export type Repeat = "none" | "daily" | "weekdays" | "weekly" | "monthly" | "yearly";
 
 export type Label = { id: string; name: string; color: string; created_at: string };
 

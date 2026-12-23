@@ -27,10 +27,11 @@ function useToday() {
 const byUrgency = (a: Task, b: Task) =>
   (a.due ?? "9999").localeCompare(b.due ?? "9999") || b.priority - a.priority || a.created_at.localeCompare(b.created_at);
 
-/** A repeat needs a date to count from, and monthly ones remember their day of the month. */
+/** A repeat needs a date to count from, and monthly and yearly ones remember their day of the month. */
 function schedule(due: string | null, repeat: Task["repeat"], today: string) {
   const day = repeat === "none" ? due : due ?? today;
-  return { due: day, repeat, repeat_day: repeat === "monthly" && day ? toDate(day).getDate() : null };
+  const anchored = repeat === "monthly" || repeat === "yearly";
+  return { due: day, repeat, repeat_day: anchored && day ? toDate(day).getDate() : null };
 }
 
 export function Planner({ store, email, demo }: { store: Store; email?: string; demo: boolean }) {
