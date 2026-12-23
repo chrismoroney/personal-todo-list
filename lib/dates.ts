@@ -36,6 +36,38 @@ export function nextDue(due: string, repeat: Repeat, today: string, anchor: numb
   return next;
 }
 
+/** Days from `from` to `to` that a repeating task will fall on after its current date. */
+export function comingRepeats(due: string, repeat: Repeat, today: string, anchor: number | null, from: string, to: string) {
+  const days: string[] = [];
+  const day = anchor ?? toDate(due).getDate();
+  let next = nextDue(due, repeat, today, day);
+  while (next && next <= to) {
+    if (next >= from) days.push(next);
+    next = nextDue(next, repeat, today, day);
+  }
+  return days;
+}
+
+/** The Sunday-to-Saturday week that holds a day. */
+export function weekOf(day: string) {
+  const start = addDays(day, -toDate(day).getDay());
+  return Array.from({ length: 7 }, (_, i) => addDays(start, i));
+}
+
+/** The first of the month, n months from a day. */
+export function shiftMonth(day: string, n: number) {
+  const d = toDate(day);
+  return toDay(new Date(d.getFullYear(), d.getMonth() + n, 1));
+}
+
+/** Every day in the weeks that a day's month touches. */
+export function monthWeeks(day: string) {
+  const last = addDays(shiftMonth(day, 1), -1);
+  const days: string[] = [];
+  for (let d = weekOf(shiftMonth(day, 0))[0]; d <= last; d = addDays(d, 7)) days.push(...weekOf(d));
+  return days;
+}
+
 export function friendlyDay(day: string, today: string) {
   if (day === today) return "Today";
   if (day === addDays(today, 1)) return "Tomorrow";
