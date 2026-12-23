@@ -18,10 +18,10 @@ export function addDays(day: string, n: number) {
 
 export const isRealDay = (day: string) => /^\d{4}-\d\d-\d\d$/.test(day) && toDay(toDate(day)) === day;
 
-function addMonth(day: string, anchor: number) {
+function addMonths(day: string, n: number, anchor: number) {
   const d = toDate(day);
-  const last = new Date(d.getFullYear(), d.getMonth() + 2, 0).getDate();
-  return toDay(new Date(d.getFullYear(), d.getMonth() + 1, Math.min(anchor, last)));
+  const last = new Date(d.getFullYear(), d.getMonth() + n + 1, 0).getDate();
+  return toDay(new Date(d.getFullYear(), d.getMonth() + n, Math.min(anchor, last)));
 }
 
 /** The next date a repeating task falls on, always after today so missed days don't pile up. */
@@ -29,7 +29,8 @@ export function nextDue(due: string, repeat: Repeat, today: string, anchor: numb
   if (repeat === "none") return null;
   let next = due;
   do {
-    if (repeat === "monthly") next = addMonth(next, anchor ?? toDate(due).getDate());
+    if (repeat === "monthly" || repeat === "yearly")
+      next = addMonths(next, repeat === "yearly" ? 12 : 1, anchor ?? toDate(due).getDate());
     else next = addDays(next, repeat === "weekly" ? 7 : 1);
   } while (next <= today || (repeat === "weekdays" && [0, 6].includes(toDate(next).getDay())));
   return next;

@@ -20,8 +20,9 @@ create table public.tasks (
   due date,
   priority smallint not null default 0 check (priority between 0 and 3),
   repeat text not null default 'none'
-    check (repeat in ('none', 'daily', 'weekdays', 'weekly', 'monthly')),
-  -- Day of the month a monthly task is anchored to, so the 31st survives February.
+    check (repeat in ('none', 'daily', 'weekdays', 'weekly', 'monthly', 'yearly')),
+  -- Day of the month a monthly or yearly task is anchored to, so the 31st survives February
+  -- and February 29 comes back in leap years.
   repeat_day smallint check (repeat_day between 1 and 31),
   -- The finished task this one follows. Unique, so a repeat is never created twice.
   repeat_from uuid unique references public.tasks (id) on delete set null,

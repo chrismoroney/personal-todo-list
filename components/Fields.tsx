@@ -4,7 +4,7 @@ export type Details = { label_id: string | null; due: string | null; priority: n
 
 export const PRIORITIES = ["No priority", "Low", "Medium", "High"];
 export const REPEATS: Record<Repeat, string> = {
-  none: "Doesn't repeat", daily: "Every day", weekdays: "Every weekday", weekly: "Every week", monthly: "Every month",
+  none: "Doesn't repeat", daily: "Every day", weekdays: "Every weekday", weekly: "Every week", monthly: "Every month", yearly: "Every year",
 };
 
 /** Label, date, priority and repeat controls, shared by quick add and the edit window. */
