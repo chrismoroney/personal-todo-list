@@ -77,6 +77,25 @@ When you finish a repeating task, the next one is created. If you missed a few, 
 
 **Week** and **Month** show every task on its due date: overdue ones in red, finished ones crossed out, and later dates of a repeating task in italics. Tasks with no date are listed underneath. Check a task off right in the grid, use the arrows to move around, and select a date to open that day. In the month view on a phone, tap a day to see its tasks and check them off.
 
+## Appointments from email
+
+A scheduled Claude task can read your Gmail a few times a day and add appointments to the list. New ones have "Needs review" in their notes. If an email moves an appointment that the check added, the task moves too. It never changes tasks you typed, or ones you've edited since, and it doesn't bring back ones you deleted.
+
+The task gets a key that can only list upcoming tasks (title, date and time) and add or move its own, up to 25 new ones a day. The database keeps only a fingerprint of the key.
+
+1. Run all of [`supabase/email-appointments.sql`](supabase/email-appointments.sql) once in the Supabase SQL Editor.
+2. On your Mac, run `email-check/new-key.sh`. It copies a new key and prints its fingerprint. Then run this in the SQL Editor with the fingerprint and your login email:
+
+   ```sql
+   insert into private.import_keys (key_hash, user_id)
+   select 'FINGERPRINT', id from auth.users where email = 'YOU@EXAMPLE.COM';
+   ```
+
+3. At [claude.ai/code](https://claude.ai/code), make a cloud environment just for this. Add `TODO_URL` and `TODO_PUBLISHABLE_KEY` as environment variables, with the same values as in `.env.local`. Under **Network secrets**, add a secret for your Supabase host with the header name `X-Import-Key`, no prefix, and the key as the value.
+4. Make a scheduled task that uses this repo, that environment and only the Gmail connector, with the prompt "Follow `email-check/instructions.md`."
+
+To cut it off, delete the row in `private.import_keys`.
+
 ## Where things are
 
 | Path | What it holds |
@@ -88,5 +107,6 @@ When you finish a repeating task, the next one is created. If you missed a few, 
 | `widget/scriptable.js` | The iPhone widget |
 | `ios/` | The iPhone app and its widgets |
 | `supabase/schema.sql` | Tables and access rules |
+| `email-check/` | What the scheduled email check does, and how it reaches the list |
 
 Run `npm test` for the repeat, calendar and quick add tests, and `npm run build` to check the whole app.
