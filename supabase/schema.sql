@@ -18,6 +18,9 @@ create table public.tasks (
   notes text not null default '',
   label_id uuid,
   due date,
+  -- HH:MM on a 24-hour clock, in the person's own time zone like the date.
+  start_time text check (start_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'),
+  end_time text check (end_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'),
   priority smallint not null default 0 check (priority between 0 and 3),
   repeat text not null default 'none'
     check (repeat in ('none', 'daily', 'weekdays', 'weekly', 'monthly', 'yearly')),
@@ -29,6 +32,8 @@ create table public.tasks (
   completed_at timestamptz,
   created_at timestamptz not null default now(),
   check (repeat = 'none' or due is not null),
+  constraint tasks_time_needs_day check (start_time is null or due is not null),
+  constraint tasks_end_after_start check (end_time is null or (start_time is not null and end_time > start_time)),
   -- A task can only use a label owned by the same user.
   foreign key (label_id, user_id) references public.labels (id, user_id)
     on delete set null (label_id)

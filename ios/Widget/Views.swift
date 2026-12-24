@@ -66,6 +66,9 @@ struct TaskRow: View {
                     if unsaved {
                         Image(systemName: "icloud.slash").font(.system(size: 11)).foregroundStyle(Color.soft).accessibilityLabel("Not saved yet")
                     }
+                    if let time = t.start_time.flatMap(Day.clock) {
+                        Text(time).font(.system(size: 11)).foregroundStyle(late ? Color.late : .soft).layoutPriority(1)
+                    }
                     if showDay && item.day != today {
                         Text(words(item.day, .dateTime.month(.abbreviated).day())).font(.system(size: 11))
                             .foregroundStyle(late ? Color.late : .soft).layoutPriority(1)

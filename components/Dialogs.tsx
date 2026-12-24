@@ -31,8 +31,8 @@ export function EditTask({ task, labels, onSave, onToggle, onDelete, onClose }: 
         e.preventDefault();
         const title = draft.title.trim();
         if (!title) return;
-        const { notes, label_id, due, priority, repeat } = draft;
-        onSave({ title, notes, label_id, due, priority, repeat });
+        const { notes, label_id, due, start_time, end_time, priority, repeat } = draft;
+        onSave({ title, notes, label_id, due, start_time, end_time, priority, repeat });
       }}>
         <label>Task<input id="edit-title" value={draft.title} maxLength={500} required onChange={(e) => set({ title: e.target.value })} /></label>
         <Fields id="edit" value={draft} labels={labels} onChange={set} />

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { addDays, comingRepeats, friendlyDay, isRealDay, monthWeeks, nextDue, shiftMonth, toDate, toDay, weekOf } from "@/lib/dates";
+import { addDays, comingRepeats, friendlyDay, friendlyTime, isRealDay, monthWeeks, nextDue, shiftMonth, toDate, toDay, weekOf } from "@/lib/dates";
 import { parseQuickAdd } from "@/lib/parse";
 import { supabase, type Store } from "@/lib/store";
 import type { Label, Task } from "@/lib/types";
@@ -36,13 +36,18 @@ function readLink(today: string): { view: View; day: string; task: string | null
 }
 
 const byUrgency = (a: Task, b: Task) =>
-  (a.due ?? "9999").localeCompare(b.due ?? "9999") || b.priority - a.priority || a.created_at.localeCompare(b.created_at);
+  (a.due ?? "9999").localeCompare(b.due ?? "9999") || (a.start_time ?? "99").localeCompare(b.start_time ?? "99") || b.priority - a.priority || a.created_at.localeCompare(b.created_at);
 
 /** A repeat needs a date to count from, and monthly and yearly ones remember their day of the month. */
 function schedule(due: string | null, repeat: Task["repeat"], today: string) {
   const day = repeat === "none" ? due : due ?? today;
   const anchored = repeat === "monthly" || repeat === "yearly";
   return { due: day, repeat, repeat_day: anchored && day ? toDate(day).getDate() : null };
+}
+
+/** A time needs a date, and an end has to come after its start. */
+function timing(due: string | null, start: string | null, end: string | null, today: string) {
+  return { due: start ? due ?? today : due, start_time: start, end_time: start && end && end > start ? end : null };
 }
 
 export function Planner({ store, email, demo }: { store: Store; email?: string; demo: boolean }) {
@@ -95,6 +100,8 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
   const defaults: Details = {
     label_id: filter,
     due: view === "today" ? today : view === "day" ? day : calendar ? (day < today ? today : day) : view === "upcoming" ? addDays(today, 1) : null,
+    start_time: null,
+    end_time: null,
     priority: 0,
     repeat: "none",
   };
@@ -112,14 +119,15 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
     const { title, ...typed } = parseQuickAdd(text, labels, today);
     if (!title) return addBox.current?.focus();
     const v = { ...defaults, ...picked, ...typed };
+    const when = timing(v.due, v.start_time, v.end_time ?? null, today);
     const task: Task = {
       id: crypto.randomUUID(), title: title.slice(0, 500), notes: "", label_id: v.label_id, priority: v.priority,
-      ...schedule(v.due, v.repeat, today), repeat_from: null, completed_at: null, created_at: new Date().toISOString(),
+      ...when, ...schedule(when.due, v.repeat, today), repeat_from: null, completed_at: null, created_at: new Date().toISOString(),
     };
     putTask(task);
     setText("");
     setPicked({});
-    setToast({ text: `Added for ${task.due ? friendlyDay(task.due, today).replace(/^To/, "to") : "any time"}`, undo: () => dropTask(task.id) });
+    setToast({ text: `Added for ${task.due ? friendlyDay(task.due, today).replace(/^To/, "to") : "any time"}${task.start_time ? `, ${friendlyTime(task.start_time, task.end_time)}` : ""}`, undo: () => dropTask(task.id) });
     addBox.current?.focus();
   }
 
@@ -285,7 +293,7 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
             <button className="primary">Add</button>
           </div>
           <Fields id="add" value={{ ...defaults, ...picked }} labels={labels} onChange={(v) => setPicked((p) => ({ ...p, ...v }))} />
-          <p className="hint">Or type it all at once: Call the dentist #personal @fri !high</p>
+          <p className="hint">Or type it all at once: Call the dentist #personal @fri @3pm !high</p>
         </form>
 
         <div className="bar">
@@ -338,8 +346,9 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
         <EditTask key={edited.id} task={edited} labels={labels} onClose={() => setEditing(null)} onDelete={() => remove(edited)}
           onToggle={() => { toggle(edited); setEditing(null); }}
           onSave={(f) => {
-            const moved = f.due !== edited.due || f.repeat !== edited.repeat;
-            patchTask(edited.id, moved ? { ...f, ...schedule(f.due ?? null, f.repeat ?? "none", today) } : f);
+            const next = { ...f, ...timing(f.due ?? null, f.start_time ?? null, f.end_time ?? null, today) };
+            const moved = next.due !== edited.due || f.repeat !== edited.repeat;
+            patchTask(edited.id, moved ? { ...next, ...schedule(next.due, f.repeat ?? "none", today) } : next);
             setEditing(null);
           }} />
       )}
@@ -381,7 +390,7 @@ function Row({ task: t, label, today, onToggle, onEdit }: {
         {t.notes && <span className="notes">{t.notes}</span>}
         <span className="meta">
           {label && <span><i style={{ background: label.color }} />{label.name}</span>}
-          {t.due && <span className={late ? "bad" : undefined}>{friendlyDay(t.due, today)}</span>}
+          {t.due && <span className={late ? "bad" : undefined}>{friendlyDay(t.due, today)}{t.start_time && `, ${friendlyTime(t.start_time, t.end_time)}`}</span>}
           {t.priority > 0 && <span className={t.priority === 3 ? "high" : undefined}>{PRIORITIES[t.priority]} priority</span>}
           {t.repeat !== "none" && <span>{REPEATS[t.repeat]}</span>}
         </span>

@@ -1,13 +1,13 @@
 import type { Label, Repeat } from "@/lib/types";
 
-export type Details = { label_id: string | null; due: string | null; priority: number; repeat: Repeat };
+export type Details = { label_id: string | null; due: string | null; start_time: string | null; end_time: string | null; priority: number; repeat: Repeat };
 
 export const PRIORITIES = ["No priority", "Low", "Medium", "High"];
 export const REPEATS: Record<Repeat, string> = {
   none: "Doesn't repeat", daily: "Every day", weekdays: "Every weekday", weekly: "Every week", monthly: "Every month", yearly: "Every year",
 };
 
-/** Label, date, priority and repeat controls, shared by quick add and the edit window. */
+/** Label, date, time, priority and repeat controls, shared by quick add and the edit window. */
 export function Fields({ id, value, labels, onChange }: {
   id: string; value: Details; labels: Label[]; onChange: (v: Partial<Details>) => void;
 }) {
@@ -20,7 +20,14 @@ export function Fields({ id, value, labels, onChange }: {
         </select>
       </label>
       <label>Due
-        <input id={`${id}-due`} type="date" value={value.due ?? ""} onChange={(e) => onChange({ due: e.target.value || null })} />
+        <input id={`${id}-due`} type="date" value={value.due ?? ""} onChange={(e) => onChange(e.target.value ? { due: e.target.value } : { due: null, start_time: null, end_time: null })} />
+      </label>
+      <label>Starts
+        <input id={`${id}-start`} type="time" value={value.start_time ?? ""} onChange={(e) => onChange(e.target.value ? { start_time: e.target.value } : { start_time: null, end_time: null })} />
+      </label>
+      <label>Ends
+        <input id={`${id}-end`} type="time" value={value.end_time ?? ""} min={value.start_time ?? undefined} disabled={!value.start_time}
+          onChange={(e) => onChange({ end_time: e.target.value || null })} />
       </label>
       <label>Priority
         <select id={`${id}-priority`} value={value.priority} onChange={(e) => onChange({ priority: Number(e.target.value) })}>

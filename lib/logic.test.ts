@@ -64,6 +64,16 @@ test("quick add reads labels, dates and priority", () => {
   assert.equal(parseQuickAdd("x @1/5", labels, today).due, "2027-01-05");
 });
 
+test("quick add reads times", () => {
+  assert.deepEqual(parseQuickAdd("Dentist @fri @2:30pm", labels, today), { title: "Dentist", due: "2026-12-25", start_time: "14:30", end_time: undefined });
+  assert.equal(parseQuickAdd("x @12am", labels, today).start_time, "00:00");
+  assert.equal(parseQuickAdd("x @12pm", labels, today).start_time, "12:00");
+  assert.equal(parseQuickAdd("x @9:05", labels, today).start_time, "09:05");
+  const both = parseQuickAdd("x @11am-1:30pm", labels, today);
+  assert.deepEqual([both.start_time, both.end_time], ["11:00", "13:30"]);
+  for (const s of ["x @3", "x @13pm", "x @24:00", "x @9:75", "x @4pm-3pm"]) assert.deepEqual(parseQuickAdd(s, labels, today), { title: s });
+});
+
 test("quick add leaves everything else alone", () => {
   for (const s of ["Fix bug #42", "Email sam@home.com", "Ship it !", "Pay @2/30", "Ask @jo"])
     assert.deepEqual(parseQuickAdd(s, labels, today), { title: s });

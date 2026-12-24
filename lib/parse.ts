@@ -1,7 +1,7 @@
 import { addDays, isRealDay, toDate } from "./dates.ts";
 import type { Label } from "./types.ts";
 
-export type Parsed = { title: string; label_id?: string; due?: string; priority?: number };
+export type Parsed = { title: string; label_id?: string; due?: string; start_time?: string; end_time?: string; priority?: number };
 
 const PRIORITY: Record<string, number> = { low: 1, "1": 1, medium: 2, med: 2, "2": 2, high: 3, "3": 3 };
 const WEEK = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
@@ -23,7 +23,29 @@ function parseDay(word: string, today: string) {
   return addDays(today, (i - toDate(today).getDay() + 7) % 7 || 7);
 }
 
-/** Reads "Call the dentist #personal @fri !high". Anything it doesn't recognize stays in the title. */
+/** Reads 3pm, 3:30pm or 15:30. A bare number could be anything, so it doesn't count. */
+function parseClock(word: string) {
+  const m = word.match(/^(\d{1,2})(?::(\d\d))?(am|pm)?$/);
+  if (!m || (!m[2] && !m[3])) return undefined;
+  let hour = Number(m[1]);
+  if (m[3]) {
+    if (hour < 1 || hour > 12) return undefined;
+    hour = (hour % 12) + (m[3] === "pm" ? 12 : 0);
+  }
+  if (hour > 23 || Number(m[2] ?? 0) > 59) return undefined;
+  return `${String(hour).padStart(2, "0")}:${m[2] ?? "00"}`;
+}
+
+function parseTime(word: string) {
+  const [from, to, ...rest] = word.split("-");
+  const start_time = parseClock(from);
+  if (!start_time || rest.length) return undefined;
+  if (to === undefined) return { start_time };
+  const end_time = parseClock(to);
+  return end_time && end_time > start_time ? { start_time, end_time } : undefined;
+}
+
+/** Reads "Call the dentist #personal @fri @3pm !high". Anything it doesn't recognize stays in the title. */
 export function parseQuickAdd(text: string, labels: Label[], today: string): Parsed {
   const out: Parsed = { title: "" };
   const kept: string[] = [];
@@ -38,6 +60,8 @@ export function parseQuickAdd(text: string, labels: Label[], today: string): Par
     if (rest && word[0] === "@") {
       const day = parseDay(rest, today);
       if (day) { out.due = day; continue; }
+      const time = parseTime(rest);
+      if (time) { out.start_time = time.start_time; out.end_time = time.end_time; continue; }
     }
     if (word[0] === "!" && Object.hasOwn(PRIORITY, rest)) { out.priority = PRIORITY[rest]; continue; }
     kept.push(word);
