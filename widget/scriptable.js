@@ -1,6 +1,7 @@
 // To-do planner widget for Scriptable (scriptable.app) on iPhone.
 // Copy it from /widget on your planner's site, which fills in the three settings below.
-// Edit a widget and set Parameter to day, week or month to choose what it shows. Blank means day.
+// Running it in the app adds To-do Day, To-do Week and To-do Month to your scripts. Pick one of them
+// as a widget's Script to choose what it shows.
 // It only reads tasks. Your password is never saved: the sign-in it returns goes in the iOS Keychain.
 const SUPABASE_URL = "__SUPABASE_URL__";
 const SUPABASE_KEY = "__SUPABASE_KEY__";
@@ -26,10 +27,12 @@ const forget = (key) => { if (Keychain.contains(key)) Keychain.remove(key); };
 
 const signOut = () => [SESSION, "todo-widget-tasks", ...VIEWS.map((v) => SAVED + v)].forEach(forget);
 
-/** "week", "Weekly" and "w" all work. */
-function viewFrom(parameter) {
+const scriptFor = (view) => `To-do ${view[0].toUpperCase()}${view.slice(1)}`;
+
+/** A widget's Parameter wins if it has one ("week", "Weekly" and "w" all work). Otherwise the script's name decides. */
+function viewFrom(parameter, name) {
   const typed = String(parameter ?? "").trim().toLowerCase();
-  return (typed && VIEWS.find((v) => v[0] === typed[0])) || "day";
+  return VIEWS.find((v) => typed && v[0] === typed[0]) ?? VIEWS.find((v) => name === scriptFor(v)) ?? "day";
 }
 
 // ---- Dates: YYYY-MM-DD text, with the same repeat rules as lib/dates.ts ----
@@ -348,6 +351,37 @@ async function signIn() {
   }
 }
 
+async function tell(title, message) {
+  const box = new Alert();
+  box.title = title;
+  box.message = message;
+  box.addAction("OK");
+  await box.presentAlert();
+}
+
+/** Saves this script under a name for each view, so a widget can pick its view from Scriptable's list. */
+async function addViews() {
+  try {
+    const local = FileManager.local();
+    const files = local.isFileStoredIniCloud(module.filename) ? FileManager.iCloud() : local;
+    const source = files.readString(module.filename);
+    let changed = false;
+    for (const view of VIEWS) {
+      const path = files.joinPath(files.documentsDirectory(), `${scriptFor(view)}.js`);
+      if (path === module.filename) continue;
+      if (files.fileExists(path)) {
+        if (files.isFileStoredIniCloud(path)) await files.downloadFileFromiCloud(path);
+        if (files.readString(path) === source) continue;
+      }
+      files.writeString(path, source);
+      changed = true;
+    }
+    if (changed) await tell("Widgets ready", `When you edit a widget, set Script to ${VIEWS.map(scriptFor).join(", ")}.`);
+  } catch {
+    await tell("Couldn't add the widget choices", "You can still set a widget's Script to this one, and its Parameter to day, week or month.");
+  }
+}
+
 async function choose(title, options) {
   const menu = new Alert();
   menu.title = title;
@@ -357,6 +391,8 @@ async function choose(title, options) {
 }
 
 async function runInApp() {
+  // First, so that pasting in an update and running it updates every widget.
+  await addViews();
   if (read(SESSION)) {
     const menu = new Alert();
     menu.title = "To-do widget";
@@ -380,6 +416,6 @@ async function runInApp() {
   await [() => w.presentSmall(), () => w.presentMedium(), () => w.presentLarge()][size]();
 }
 
-if (config.runsInWidget || config.runsInAccessoryWidget) Script.setWidget(await render(config.widgetFamily || "medium", viewFrom(args.widgetParameter)));
+if (config.runsInWidget || config.runsInAccessoryWidget) Script.setWidget(await render(config.widgetFamily || "medium", viewFrom(args.widgetParameter, Script.name())));
 else await runInApp();
 Script.complete();

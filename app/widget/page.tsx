@@ -25,13 +25,12 @@ export default async function WidgetPage() {
           <li>Install the free <a href="https://apps.apple.com/app/scriptable/id1405459188">Scriptable</a> app.</li>
           <li>Copy the script. <CopyScript script={script} /></li>
           <li>In Scriptable, tap <b>+</b>, paste, and rename the script <b>To-do</b>.</li>
-          <li>Tap the play button and sign in with your planner email and password.</li>
+          <li>Tap the play button. This adds <b>To-do Day</b>, <b>To-do Week</b> and <b>To-do Month</b> to your scripts. Then sign in with your planner email and password.</li>
           <li>Touch and hold your Home Screen and add a <b>Scriptable</b> widget in the size you want: small, medium or large.</li>
-          <li>Touch and hold the widget, choose <b>Edit Widget</b> and set <b>Script</b> to <b>To-do</b>.</li>
-          <li>In the same place, set <b>Parameter</b> to <b>day</b>, <b>week</b> or <b>month</b>. Blank means day.</li>
+          <li>While the icons are still jiggling, tap the new widget. Under <b>Script</b>, pick <b>To-do Day</b>, <b>To-do Week</b> or <b>To-do Month</b>.</li>
         </ol>
       ) : <p>Connect your database first. The README explains how.</p>}
-      {script && <p>Add as many widgets as you like, each with its own size and view. Already have the script? Copy it again and paste it over the old one. You&apos;ll stay signed in.</p>}
+      {script && <p>To change a widget later, touch and hold it and choose <b>Edit Widget</b>. Already have the script? Copy it again, paste it over your <b>To-do</b> script and tap play once to update every widget. You&apos;ll stay signed in.</p>}
       <p><a href="/">Back to your planner</a></p>
     </main>
   );
