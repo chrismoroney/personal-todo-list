@@ -11,6 +11,7 @@ struct TodoTask: Codable, Hashable, Identifiable {
     var priority = 0
     var `repeat` = "none"
     var repeat_day: Int?
+    var repeat_from: String?
     var completed_at: String?
     var created_at = ""
     var labels: TaskLabel?

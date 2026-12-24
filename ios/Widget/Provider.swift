@@ -1,11 +1,21 @@
 import WidgetKit
 
 struct Entry: TimelineEntry {
-    enum Status { case fine, offline, signedOut }
     var date: Date
     var snapshot: Snapshot?
-    var status = Status.fine
+    var signedOut = false
+    var offline = false
+    /// Tasks whose last tap hasn't reached the database after a try.
+    var unsaved: Set<String> = []
     var today: String { Day.from(date) }
+
+    /// When the tasks were loaded, if that was a while ago.
+    var oldSince: Date? {
+        guard let at = snapshot?.savedAt, offline || date.timeIntervalSince(at) >= Self.old else { return nil }
+        return at
+    }
+
+    static let old: TimeInterval = 60 * 60
 }
 
 struct Provider: TimelineProvider {
@@ -20,21 +30,31 @@ struct Provider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
         Task {
             let entry = await load()
-            var tomorrow = entry
-            tomorrow.date = Day.date(Day.add(1, to: entry.today))
-            completion(Timeline(entries: [entry, tomorrow], policy: .after(entry.date.addingTimeInterval(30 * 60))))
+            let loaded = entry.snapshot?.savedAt ?? entry.date
+            // The same tasks again when they turn old and when the day changes, in case iOS puts off the next refresh.
+            let later = [loaded.addingTimeInterval(Entry.old), Day.date(Day.add(1, to: entry.today))].filter { $0 > entry.date }.sorted()
+            let entries = [entry] + later.map { var e = entry; e.date = $0; return e }
+            let next = max(loaded.addingTimeInterval(30 * 60), entry.date.addingTimeInterval(entry.offline ? 10 * 60 : 60))
+            completion(Timeline(entries: entries, policy: .after(next)))
         }
     }
 
     private func load() async -> Entry {
-        if Place.justMoved, let saved = Snapshot.saved() { return Entry(date: Date(), snapshot: saved) }
+        if Freshness.canUseSaved, let saved = Snapshot.saved() { return entry(saved) }
         do {
-            return Entry(date: Date(), snapshot: try await Supabase.loadTasks())
+            return entry(try await Sync.shared.refresh())
         } catch APIError.signInNeeded {
-            return Entry(date: Date(), snapshot: nil, status: .signedOut)
+            return Entry(date: Date(), snapshot: nil, signedOut: true)
         } catch {
-            return Entry(date: Date(), snapshot: Snapshot.saved(), status: .offline)
+            return entry(Snapshot.saved())
         }
+    }
+
+    /// Adds changes that are still being saved, so a tap never seems to undo itself.
+    private func entry(_ snapshot: Snapshot?) -> Entry {
+        let waiting = Change.waiting()
+        return Entry(date: Date(), snapshot: waiting.reduce(snapshot) { $0?.applying($1) }, offline: Freshness.offline,
+                     unsaved: Set(waiting.filter(\.failed).map(\.task)))
     }
 }
 

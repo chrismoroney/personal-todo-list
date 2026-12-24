@@ -6,6 +6,8 @@ struct PlannerPage: View {
     var page: URL
     var session: Data?
     var onSignOut: () -> Void
+    /// A task or label was saved in the planner.
+    var onChange: () -> Void
     @State private var failed = false
     @State private var attempt = 0
 
@@ -19,7 +21,7 @@ struct PlannerPage: View {
                 Button("Try again") { failed = false; attempt += 1 }.buttonStyle(.borderedProminent)
             }
         } else {
-            WebView(page: page, session: session, onSignOut: onSignOut, onFail: { failed = true }).id(attempt)
+            WebView(page: page, session: session, onSignOut: onSignOut, onChange: onChange, onFail: { failed = true }).id(attempt)
         }
     }
 }
@@ -28,13 +30,14 @@ private struct WebView: UIViewRepresentable {
     var page: URL
     var session: Data?
     var onSignOut: () -> Void
+    var onChange: () -> Void
     var onFail: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
-        config.userContentController.add(context.coordinator, name: "signedOut")
+        for name in ["signedOut", "changed"] { config.userContentController.add(context.coordinator, name: name) }
         config.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = context.coordinator
@@ -52,10 +55,10 @@ private struct WebView: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ web: WKWebView, coordinator: Coordinator) {
-        web.configuration.userContentController.removeScriptMessageHandler(forName: "signedOut")
+        web.configuration.userContentController.removeAllScriptMessageHandlers()
     }
 
-    /// Hands the page its sign-in where supabase-js looks for it, and reports when the page removes it.
+    /// Hands the page its sign-in where supabase-js looks for it, and reports when the page removes it or saves a change.
     private var script: String {
         let host = URL(string: Settings.supabaseURL)?.host() ?? ""
         let key = "sb-\(host.split(separator: ".").first ?? "")-auth-token"
@@ -70,6 +73,13 @@ private struct WebView: UIViewRepresentable {
             remove.call(this, k);
             if (had) webkit.messageHandlers.signedOut.postMessage(null);
           };
+          const send = window.fetch;
+          window.fetch = async (...args) => {
+            const reply = await send(...args);
+            const method = args[1]?.method ?? args[0]?.method ?? 'GET';
+            if (reply.ok && !['GET', 'HEAD'].includes(method) && String(args[0]?.url ?? args[0]).includes('/rest/v1/')) webkit.messageHandlers.changed.postMessage(null);
+            return reply;
+          };
         }
         """
     }
@@ -77,6 +87,7 @@ private struct WebView: UIViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         var parent: WebView
         private var opened: URL?
+        private var changed: Task<Void, Never>?
 
         init(_ parent: WebView) { self.parent = parent }
 
@@ -87,7 +98,13 @@ private struct WebView: UIViewRepresentable {
         }
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-            parent.onSignOut()
+            if message.name == "signedOut" { return parent.onSignOut() }
+            // One refresh for several saves in a row.
+            changed?.cancel()
+            changed = Task { [parent] in
+                try? await Task.sleep(for: .seconds(1))
+                if !Task.isCancelled { parent.onChange() }
+            }
         }
 
         func webView(_ web: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
