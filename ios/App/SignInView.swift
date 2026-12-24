@@ -14,7 +14,7 @@ struct SignInView: View {
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                 SecureField("Password", text: $password).textContentType(.password).onSubmit(signIn)
             } header: {
-                Text("To-do planner").font(.largeTitle.bold()).foregroundStyle(.primary).textCase(nil).padding(.vertical)
+                Text("To-do planner").font(.largeTitle.bold()).foregroundStyle(Color.primary).textCase(nil).padding(.vertical)
             } footer: {
                 if error.isEmpty { Text("Use the same email and password as the website.") } else { Text(error).foregroundStyle(.red) }
             }

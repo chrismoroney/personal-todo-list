@@ -18,6 +18,9 @@ ul { list-style: none; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { min-height: 44px; padding: 0 14px; border: 0; border-radius: 8px; background: none; cursor: pointer; }
 input, select, textarea { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); }
+/* iPhones give date boxes a fixed width, which pushes them out of the form. */
+input[type=date] { appearance: none; -webkit-appearance: none; }
+input[type=date]::-webkit-date-and-time-value { text-align: left; }
 :focus-visible { outline: 3px solid light-dark(#2563c9, #8db6ff); outline-offset: 2px; }
 i { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--soft); }
 .wrap { max-width: 860px; margin: auto; padding-inline: max(16px, 4vw); }

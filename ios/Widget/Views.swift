@@ -178,11 +178,11 @@ struct CalendarView: View {
         let days = mode == .week ? Day.week(of: place.anchor) : Day.month(of: place.anchor)
         let map = snapshot.byDay(days, today: today)
         let current = days.contains(today)
-        // Without a tapped day, list what's left in the period. In the current one, that includes anything overdue.
+        // Without a tapped day, list what's left in the current period, overdue included. Other periods list everything on them.
         let items = place.selected.map { map[$0] ?? [] }
-            ?? (current ? snapshot.agenda(through: days.last!, today: today) : days.flatMap { map[$0] ?? [] }.filter { !$0.later })
+            ?? (current ? snapshot.agenda(through: days.last!, today: today) : days.flatMap { map[$0] ?? [] })
         let list = TaskList(items: items, today: today, showDay: place.selected == nil && !(mode == .month && family == .systemMedium),
-                            empty: place.selected == nil ? "Nothing left." : "Nothing planned.")
+                            empty: current && place.selected == nil ? "Nothing left." : "Nothing planned.")
         let step = { (n: Int) in mode == .week ? Day.add(7 * n, to: place.anchor) : Day.month(n, from: place.anchor) }
         let header = Header(title: title(days), count: nil, offline: entry.status == .offline) {
             if !current { arrow("arrow.uturn.backward", "Today", slot, "") }
@@ -218,7 +218,8 @@ struct CalendarView: View {
 
     private func title(_ days: [String]) -> String {
         if mode == .month { return words(days[0], days[0].prefix(4) == entry.today.prefix(4) ? .dateTime.month(.wide) : .dateTime.month(.abbreviated).year()) }
-        return (Day.date(days[0])..<Day.date(days[6])).formatted(.interval.month(.abbreviated).day())
+        let short = Date.FormatStyle.dateTime.month(.abbreviated).day()
+        return "\(words(days[0], short)) – \(words(days[6], short))"
     }
 
     private func arrow(_ icon: String, _ label: String, _ slot: String, _ anchor: String) -> some View {

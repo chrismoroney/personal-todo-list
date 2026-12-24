@@ -39,6 +39,8 @@ private struct WebView: UIViewRepresentable {
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = context.coordinator
         web.isOpaque = false
+        // The page fills the screen, home indicator included.
+        web.scrollView.contentInsetAdjustmentBehavior = .never
         web.backgroundColor = .systemBackground
         context.coordinator.open(page, in: web)
         return web
