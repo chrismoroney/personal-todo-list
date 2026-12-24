@@ -24,6 +24,8 @@ i { display: inline-block; flex: none; width: 10px; height: 10px; border-radius:
 .primary { background: var(--act); color: var(--act-ink); font-weight: 650; padding-inline: 20px; }
 .primary:disabled { opacity: .6; }
 .quiet { border: 1px solid var(--line); }
+.quiet:disabled { opacity: .5; cursor: default; }
+.toggle { width: 100%; margin-block: 12px; font-weight: 600; }
 .bad { color: var(--bad); }
 .hint { color: var(--soft); font-size: 14px; }
 .loading { padding: 20vh 16px; text-align: center; display: grid; gap: 16px; justify-items: center; }

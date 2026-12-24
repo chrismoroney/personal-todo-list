@@ -1,7 +1,7 @@
 // To-do planner widget for Scriptable (scriptable.app) on iPhone.
 // Copy it from /widget on your planner's site, which fills in the three settings below.
 // Running it in the app adds To-do Day, To-do Week and To-do Month to your scripts. Pick one of them
-// as a widget's Script to choose what it shows.
+// as a widget's Script to choose what it shows. Small widgets always show the day.
 // It only reads tasks. Your password is never saved: the sign-in it returns goes in the iOS Keychain.
 const SUPABASE_URL = "__SUPABASE_URL__";
 const SUPABASE_KEY = "__SUPABASE_KEY__";
@@ -123,7 +123,7 @@ async function loadTasks(view) {
   if (session.expires < Date.now() + 60_000) await renew();
 
   const days = daysIn(view, toDay(new Date()));
-  const path = "/rest/v1/tasks?select=title,due,repeat,repeat_day,labels(color)&completed_at=is.null"
+  const path = "/rest/v1/tasks?select=id,title,due,repeat,repeat_day,labels(color)&completed_at=is.null"
     + `&due=lte.${days[days.length - 1]}&order=due.asc,priority.desc,created_at.asc`;
   let result = await send(path, { token: session.access });
   if (result.status === 401) {
@@ -170,6 +170,7 @@ function addCell(row, day, items, today, { width, height, font, dots, letter }) 
   cell.layoutVertically();
   cell.centerAlignContent();
   if (!day) return cell.addSpacer(); // Keeps the empty cell's space
+  cell.url = `${SITE_URL}/?day=${day}`;
   const isToday = day === today;
   if (isToday) {
     cell.backgroundColor = BRAND;
@@ -230,6 +231,8 @@ function addList(to, tasks, today, room, view, showDay) {
     const row = list.addStack();
     row.centerAlignContent();
     row.spacing = 6;
+    // Small widgets ignore this: iOS gives them a single link.
+    row.url = `${SITE_URL}/?day=${t.due}&task=${t.id}`;
     addDot(row, t, 7);
     addText(row, t.title, Font.systemFont(13), late ? BAD : INK);
     if (showDay && t.due !== today) {
@@ -241,7 +244,7 @@ function addList(to, tasks, today, room, view, showDay) {
   if (tasks.length > shown.length && room > 3) addText(list, `+${tasks.length - shown.length} more`, Font.systemFont(11), SOFT);
 }
 
-/** Each size gets its own layout: small is a glance, medium adds tasks, large shows the most. */
+/** Each size gets its own layout: small is today at a glance, large shows the most. */
 function build(family, view, data, problem) {
   const w = new ListWidget();
   w.url = view === "day" ? SITE_URL : `${SITE_URL}/?view=${view}`;
@@ -289,11 +292,10 @@ function build(family, view, data, problem) {
   else {
     const items = byDay(tasks, days, today);
     if (view === "week") {
-      addWeek(w, items, today, small ? { width: 16, height: 32, font: 11, dots: 1 } : { width: 36, height: large || extraLarge ? 46 : 40, font: 15, dots: 3 });
+      addWeek(w, items, today, { width: 36, height: large || extraLarge ? 46 : 40, font: 15, dots: 3 });
       w.addSpacer(6);
-      addList(w, tasks, today, small || !(large || extraLarge) ? 2 : 9, view, !small);
-    } else if (small) addMonth(w, items, today, { width: 16, height: 14, font: 9, dots: 2 });
-    else if (large) {
+      addList(w, tasks, today, large || extraLarge ? 9 : 2, view, true);
+    } else if (large) {
       addMonth(w, items, today, { width: 36, height: 25, font: 13, dots: 3, stretch: true });
       w.addSpacer(6);
       addList(w, tasks, today, 4, view, true);
@@ -321,7 +323,9 @@ function build(family, view, data, problem) {
   return w;
 }
 
-async function render(family, view) {
+async function render(family, picked) {
+  // Small widgets are only for the day, whichever script they use.
+  const view = family === "small" ? "day" : picked;
   try {
     return build(family, view, await loadTasks(view));
   } catch (e) {
@@ -408,10 +412,10 @@ async function runInApp() {
     }
     if (choice === 1 && !(await signIn())) return;
   } else if (!(await signIn())) return;
-  const view = await choose("Show", ["Day", "Week", "Month"]);
-  if (view === -1) return;
   const size = await choose("Size", ["Small", "Medium", "Large"]);
   if (size === -1) return;
+  const view = size === 0 ? 0 : await choose("Show", ["Day", "Week", "Month"]);
+  if (view === -1) return;
   const w = await render(["small", "medium", "large"][size], VIEWS[view]);
   await [() => w.presentSmall(), () => w.presentMedium(), () => w.presentLarge()][size]();
 }

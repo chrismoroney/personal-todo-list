@@ -41,7 +41,7 @@ Each push to `main` then updates the site.
 
 Open the site in Safari on iPhone, or Chrome on Android, and choose **Add to Home Screen**. It opens full screen like an app.
 
-On iPhone you can also add widgets for your day, week or month, in small, medium or large. Open `/widget` on your site and follow the steps. It uses the free [Scriptable](https://scriptable.app) app. To choose a view, edit the widget and set **Script** to **To-do Day**, **To-do Week** or **To-do Month**. Widgets only show tasks: tap one to open the planner in your browser and check them off. iOS decides how often they refresh. After an update to the script, copy it from `/widget` again, paste it over **To-do** in Scriptable and run it once.
+On iPhone you can also add widgets for your day, week or month. Small widgets show today; medium and large can show any of the three. Open `/widget` on your site and follow the steps. It uses the free [Scriptable](https://scriptable.app) app. To choose a view, edit the widget and set **Script** to **To-do Day**, **To-do Week** or **To-do Month**. Tap a day or a task on a medium or large widget to open it in your browser, where you can mark the task done. iOS decides how often they refresh. After an update to the script, copy it from `/widget` again, paste it over **To-do** in Scriptable and run it once.
 
 ## Quick add
 

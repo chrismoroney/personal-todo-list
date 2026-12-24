@@ -17,13 +17,16 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
   );
 }
 
-export function EditTask({ task, labels, onSave, onDelete, onClose }: {
-  task: Task; labels: Label[]; onSave: (fields: Partial<Task>) => void; onDelete: () => void; onClose: () => void;
+export function EditTask({ task, labels, onSave, onToggle, onDelete, onClose }: {
+  task: Task; labels: Label[]; onSave: (fields: Partial<Task>) => void; onToggle: () => void; onDelete: () => void; onClose: () => void;
 }) {
   const [draft, setDraft] = useState(task);
-  const set = (v: Partial<Task>) => setDraft((d) => ({ ...d, ...v }));
+  const [changed, setChanged] = useState(false);
+  const set = (v: Partial<Task>) => { setDraft((d) => ({ ...d, ...v })); setChanged(true); };
   return (
     <Modal title="Edit task" onClose={onClose}>
+      {/* Off once something is edited, so those edits can't be lost. */}
+      <button type="button" className="quiet toggle" disabled={changed} onClick={onToggle}>{task.completed_at ? "Mark not done" : "Mark done"}</button>
       <form onSubmit={(e) => {
         e.preventDefault();
         const title = draft.title.trim();
