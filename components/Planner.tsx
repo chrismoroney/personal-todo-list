@@ -38,7 +38,11 @@ function schedule(due: string | null, repeat: Task["repeat"], today: string) {
 export function Planner({ store, email, demo }: { store: Store; email?: string; demo: boolean }) {
   const { data, error, setError, change, reload } = usePlanner(store);
   const today = useToday();
-  const [view, setView] = useState<View>("today");
+  // The iPhone widget links to /?view=week and /?view=month.
+  const [view, setView] = useState<View>(() => {
+    const asked = new URLSearchParams(location.search).get("view");
+    return asked === "week" || asked === "month" ? asked : "today";
+  });
   const [day, setDay] = useState(today);
   const [filter, setFilter] = useState<string | null>(null);
   const [search, setSearch] = useState("");

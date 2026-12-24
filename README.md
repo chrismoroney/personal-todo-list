@@ -41,7 +41,7 @@ Each push to `main` then updates the site.
 
 Open the site in Safari on iPhone, or Chrome on Android, and choose **Add to Home Screen**. It opens full screen like an app.
 
-On iPhone you can also add a widget that lists what's due today and overdue. Open `/widget` on your site and follow the steps. It uses the free [Scriptable](https://scriptable.app) app. The widget only shows tasks: tap it to open the planner in your browser and check them off. iOS decides how often it refreshes.
+On iPhone you can also add widgets for your day, week or month, in small, medium or large. Open `/widget` on your site and follow the steps. It uses the free [Scriptable](https://scriptable.app) app. To choose a view, edit the widget and set **Parameter** to `day`, `week` or `month`. Widgets only show tasks: tap one to open the planner in your browser and check them off. iOS decides how often they refresh. After an update to the script, copy it from `/widget` again.
 
 ## Quick add
 
