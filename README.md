@@ -52,6 +52,8 @@ The `ios` folder has an iPhone app with Day, Week and Month widgets that work ri
 3. Connect your iPhone, choose it at the top of the window and press Run.
 4. Open the app and sign in, then add a **To-do** widget from the Home Screen.
 
+Widgets can't scroll, so the arrows under a long list page through it. A task you check off without a connection is kept on your phone, marked with a crossed-out cloud, and saved the next time the widget refreshes. Widgets ask for new tasks about every 30 minutes, and right after you change something in the app. If a widget shows a time next to the refresh button, its tasks are from then.
+
 With a free Apple account the app stops opening after 7 days. Press Run again to renew it. A paid developer account lasts a year.
 
 If you fork this, change `io.github.chrismoroney.todo` to your own identifier throughout the `ios` folder.

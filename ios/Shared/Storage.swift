@@ -57,6 +57,8 @@ extension Snapshot {
     }
 
     func save() {
+        // A download can finish after signing out.
+        if case .none = Session.load() { return }
         guard let file = Self.file, let data = try? JSONEncoder().encode(self) else { return }
         try? data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
@@ -66,12 +68,42 @@ extension Snapshot {
     }
 }
 
-/// Which week or month a widget shows, and the day tapped in it. Widgets of the same kind and size share this.
+extension Change {
+    private static let lock = NSLock()
+    private static var file: URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: Shared.group)?.appending(path: "changes.json")
+    }
+
+    private static func read() -> [Change] {
+        file.flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode([Change].self, from: $0) } ?? []
+    }
+
+    private static func edit(_ change: (inout [Change]) -> Void) {
+        lock.withLock {
+            var all = read()
+            change(&all)
+            guard let file, let data = try? JSONEncoder().encode(all) else { return }
+            try? data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        }
+    }
+
+    /// Changes the database doesn't have yet, oldest first.
+    static func waiting() -> [Change] { lock.withLock { read() } }
+    static func add(_ change: Change) { edit { $0.append(change) } }
+    static func remove(_ change: Change) { edit { $0.removeAll { $0.id == change.id } } }
+    static func markFailed() { edit { for i in $0.indices { $0[i].failed = true } } }
+    static func deleteAll() { edit { $0 = [] } }
+}
+
+/// Which week or month a widget shows, the day tapped in it, and how far its list is paged. Widgets of the same kind and size share this.
 struct Place: Codable {
     var anchor: String
     var selected: String?
     /// The day this was set. It's dropped the next day, so widgets go back to today.
     var setOn: String
+    var page = 0
+    /// Whether the last move was backward, for the slide's direction.
+    var back = false
 
     static func load(_ slot: String, today: String) -> Place {
         let saved = Shared.defaults.data(forKey: "place." + slot).flatMap { try? JSONDecoder().decode(Place.self, from: $0) }
@@ -81,14 +113,6 @@ struct Place: Codable {
 
     func save(_ slot: String) {
         Shared.defaults.set(try? JSONEncoder().encode(self), forKey: "place." + slot)
-        // The next redraw only moves around, so it can use the saved tasks and show at once.
-        Shared.defaults.set(Date(), forKey: "moved")
+        Freshness.useSaved()
     }
-
-    static var justMoved: Bool {
-        guard let at = Shared.defaults.object(forKey: "moved") as? Date else { return false }
-        return abs(at.timeIntervalSinceNow) < 5
-    }
-
-    static func clearMoved() { Shared.defaults.removeObject(forKey: "moved") }
 }

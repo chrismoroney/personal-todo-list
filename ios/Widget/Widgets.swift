@@ -19,7 +19,7 @@ struct Frame<Content: View>: View {
     var body: some View {
         Group {
             if let snapshot = entry.snapshot { content(snapshot) } else {
-                Text(entry.status == .signedOut ? "Open To-do to sign in." : "Couldn't load your tasks. Check your connection.")
+                Text(entry.signedOut ? "Open To-do to sign in." : "Couldn't load your tasks. Check your connection.")
                     .font(.system(size: 14)).foregroundStyle(Color.soft)
             }
         }
