@@ -33,7 +33,7 @@ export function Calendar({ mode, days, month, today, items, labelOf, onDay, onEd
               <b>{toDate(d).getDate()}</b>
             </button>
             {mode === "month" && (
-              <span className="dots" aria-hidden="true">{all.slice(0, 4).map(({ task: t }) => <i key={t.id} style={{ background: color(t) }} />)}</span>
+              <span className="dots" aria-hidden="true">{all.slice(0, 4).map(({ task: t }) => <i key={t.id} style={{ background: color(t), opacity: t.completed_at ? 0.35 : 1 }} />)}</span>
             )}
             <ul>
               {some.map(({ task: t, later }) => {
@@ -41,11 +41,12 @@ export function Calendar({ mode, days, month, today, items, labelOf, onDay, onEd
                 const state = later ? "later" : t.completed_at ? "isdone" : late ? "late" : undefined;
                 return (
                   <li key={t.id} className={state}>
-                    {mode === "week" && !later && (
-                      <label className="check"><input type="checkbox" checked={!!t.completed_at} onChange={() => onToggle(t)} aria-label={`Done: ${t.title}`} /></label>
+                    {!later && (
+                      <label className="check"><input type="checkbox" checked={!!t.completed_at} style={mode === "month" ? { borderColor: color(t) } : undefined} onChange={() => onToggle(t)} aria-label={`Done: ${t.title}`} /></label>
                     )}
                     <button className="item" title={t.title} onClick={() => onEdit(t)}>
-                      <i style={{ background: color(t) }} />
+                      {/* In a month the checkbox carries the label color, to leave room for the title. */}
+                      {(mode === "week" || later) && <i style={{ background: color(t) }} />}
                       <span>{t.title}</span>
                       {later && <span className="sr">, coming repeat</span>}
                       {late && <span className="sr">, overdue</span>}

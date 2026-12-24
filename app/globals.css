@@ -42,6 +42,9 @@ header .week b { font-size: 24px; line-height: 1.15; }
 .dots i { width: 8px; height: 8px; border: 1px solid #fff; }
 
 main.wrap { padding-block: 24px 120px; }
+.setup, .setup ol { display: grid; gap: 16px; }
+.setup ol { margin: 0; padding-left: 24px; }
+.copy { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 8px; }
 .demo { margin-bottom: 16px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; }
 .add { display: grid; gap: 10px; }
 .addrow { display: flex; gap: 8px; }
@@ -105,8 +108,8 @@ h3 { font-size: 16px; margin-top: 20px; }
 .cal .isdone .item { color: var(--soft); text-decoration: line-through; }
 .cal .late .item { color: var(--bad); }
 .cal .later .item { color: var(--soft); font-style: italic; }
-.week .check { width: 24px; min-height: 26px; padding: 5px 0 0 4px; }
-.week .check input { width: 18px; height: 18px; }
+.cal .check { width: 24px; min-height: 26px; padding: 5px 0 0 4px; }
+.cal .check input { width: 18px; height: 18px; }
 .more { min-height: 26px; padding: 0 4px; font-size: 14px; color: var(--soft); }
 
 dialog { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 24px; border: 0; border-radius: 14px; background: var(--bg); color: var(--ink); }
