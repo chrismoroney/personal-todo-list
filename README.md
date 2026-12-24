@@ -72,7 +72,7 @@ When you finish a repeating task, the next one is created. If you missed a few, 
 
 ## Week and month
 
-**Week** and **Month** show every task on its due date: overdue ones in red, finished ones crossed out, and later dates of a repeating task in italics. Tasks with no date are listed underneath. Use the arrows to move around, and select a date to open that day.
+**Week** and **Month** show every task on its due date: overdue ones in red, finished ones crossed out, and later dates of a repeating task in italics. Tasks with no date are listed underneath. Check a task off right in the grid, use the arrows to move around, and select a date to open that day. In the month view on a phone, tap a day to see its tasks and check them off.
 
 ## Where things are
 
