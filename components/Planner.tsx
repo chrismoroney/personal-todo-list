@@ -1,15 +1,16 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { addDays, friendlyDay, nextDue, toDate, toDay } from "@/lib/dates";
+import { addDays, comingRepeats, friendlyDay, monthWeeks, nextDue, shiftMonth, toDate, toDay, weekOf } from "@/lib/dates";
 import { parseQuickAdd } from "@/lib/parse";
 import { supabase, type Store } from "@/lib/store";
 import type { Label, Task } from "@/lib/types";
 import { usePlanner } from "@/lib/usePlanner";
+import { Calendar, type Item } from "./Calendar";
 import { EditLabels, EditTask } from "./Dialogs";
 import { Fields, PRIORITIES, REPEATS, type Details } from "./Fields";
 
-type View = "today" | "upcoming" | "all" | "done" | "day";
-type Group = { title: string; tasks: Task[]; late?: boolean };
+type View = "today" | "week" | "month" | "upcoming" | "all" | "done" | "day";
+type Group = { title: string; tasks: Task[]; late?: boolean; later?: boolean };
 type Toast = { text: string; undo?: () => void };
 
 /** The current local date, kept right when the page stays open past midnight. */
@@ -74,10 +75,12 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
     return m;
   }, [open]);
 
+  const calendar = view === "week" || view === "month";
+
   // What quick add will use unless the person picks something else.
   const defaults: Details = {
     label_id: filter,
-    due: view === "today" ? today : view === "day" ? day : view === "upcoming" ? addDays(today, 1) : null,
+    due: view === "today" ? today : view === "day" ? day : calendar ? (day < today ? today : day) : view === "upcoming" ? addDays(today, 1) : null,
     priority: 0,
     repeat: "none",
   };
@@ -127,6 +130,8 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
     if (next) dropTask(next.id);
   }
 
+  const toggle = (t: Task) => (t.completed_at ? reopen(t.id) : complete(t));
+
   function remove(t: Task) {
     dropTask(t.id);
     setEditing(null);
@@ -138,6 +143,20 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
   const inLabel = (t: Task) => !filter || t.label_id === filter;
   const shown = open.filter(inLabel);
   const finished = tasks.filter((t) => t.completed_at && inLabel(t)).sort((a, b) => b.completed_at!.localeCompare(a.completed_at!));
+
+  /** Everything on each day in a range: open tasks, then coming repeats, then finished ones. */
+  function itemsBetween(from: string, to: string) {
+    const items = new Map<string, Item[]>();
+    const put = (d: string, task: Task, later = false) => {
+      if (d >= from && d <= to) items.set(d, [...(items.get(d) ?? []), { task, later }]);
+    };
+    for (const t of shown) if (t.due) put(t.due, t);
+    for (const t of shown) if (t.due) for (const d of comingRepeats(t.due, t.repeat, today, t.repeat_day, from, to)) put(d, t, true);
+    for (const t of finished) if (t.due) put(t.due, t);
+    return items;
+  }
+
+  const days = view === "week" ? weekOf(day) : view === "month" ? monthWeeks(day) : [];
   let heading: string;
   let groups: Group[];
   let empty: string;
@@ -156,8 +175,20 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
     empty = "Nothing due today. Add something above, or check what's coming up.";
   } else if (view === "day") {
     heading = friendlyDay(day, today);
-    groups = [{ title: "", tasks: shown.filter((t) => t.due === day) }];
+    const items = itemsBetween(day, day).get(day) ?? [];
+    const pick = (f: (i: Item) => boolean) => items.filter(f).map((i) => i.task);
+    groups = [
+      { title: "", tasks: pick((i) => !i.later && !i.task.completed_at) },
+      { title: "Coming repeats", later: true, tasks: pick((i) => i.later) },
+      { title: "Done", tasks: pick((i) => !!i.task.completed_at) },
+    ];
     empty = "Nothing planned for this day.";
+  } else if (calendar) {
+    heading = view === "month"
+      ? toDate(day).toLocaleDateString(undefined, { month: "long", year: "numeric" })
+      : new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" }).formatRange(toDate(days[0]), toDate(days[6]));
+    groups = [{ title: "No date", tasks: shown.filter((t) => !t.due) }];
+    empty = "";
   } else if (view === "upcoming") {
     const later = shown.filter((t) => t.due && t.due > today);
     heading = "Upcoming";
@@ -180,11 +211,19 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
 
   const tabs: [View, string, number?][] = [
     ["today", "Today", shown.filter((t) => t.due && t.due <= today).length],
+    ["week", "Week"],
+    ["month", "Month"],
     ["upcoming", "Upcoming", shown.filter((t) => t.due && t.due > today).length],
     ["all", "All", shown.length],
     ["done", "Done"],
   ];
   const go = (v: View, d = today) => { setView(v); setDay(d); setSearch(""); setPicked({}); };
+  /** Step the calendar. Landing on the current week or month lands on today. */
+  function page(n: number) {
+    const to = n === 0 ? today : view === "week" ? addDays(day, 7 * n) : shiftMonth(day, n);
+    const now = view === "week" ? weekOf(to).includes(today) : to.slice(0, 7) === today.slice(0, 7);
+    go(view, now ? today : to);
+  }
   const week = Array.from({ length: 7 }, (_, i) => addDays(today, i));
   const edited = tasks.find((t) => t.id === editing);
 
@@ -237,8 +276,9 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
 
         <div className="bar">
           <nav aria-label="Views">
+            {/* Moving between day, week and month keeps your place. */}
             {tabs.map(([v, name, n]) => (
-              <button key={v} aria-current={!q && view === v ? "page" : undefined} onClick={() => go(v)}>{name}{n ? <small>{n}</small> : null}</button>
+              <button key={v} aria-current={!q && view === v ? "page" : undefined} onClick={() => go(v, v === "week" || v === "month" ? day : today)}>{name}{n ? <small>{n}</small> : null}</button>
             ))}
           </nav>
           <input id="search" type="search" aria-label="Search tasks" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -253,15 +293,26 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
           <button className="edit" onClick={() => setManaging(true)}>Edit labels</button>
         </div>
 
-        <h2>{heading}</h2>
-        {groups.length === 0 && <p className="empty">{empty}</p>}
+        {calendar && !q ? (
+          <div className="calbox">
+            <div className="calbar">
+              <h2 aria-live="polite">{heading}</h2>
+              <button className="quiet" onClick={() => page(0)}>Today</button>
+              <button className="quiet" aria-label={`Previous ${view}`} onClick={() => page(-1)}>‹</button>
+              <button className="quiet" aria-label={`Next ${view}`} onClick={() => page(1)}>›</button>
+            </div>
+            <Calendar mode={view} days={days} month={day.slice(0, 7)} today={today} items={itemsBetween(days[0], days[days.length - 1])}
+              labelOf={labelOf} onDay={(d) => go("day", d)} onEdit={(t) => setEditing(t.id)} onToggle={toggle} />
+          </div>
+        ) : <h2>{heading}</h2>}
+        {groups.length === 0 && empty && <p className="empty">{empty}</p>}
         {groups.map((g) => (
           <section key={g.title}>
             {g.title && <h3 className={g.late ? "bad" : undefined}>{g.title}</h3>}
             <ul className="tasks">
               {g.tasks.map((t) => (
                 <Row key={t.id} task={t} label={labelOf.get(t.label_id ?? "")} today={today}
-                  onToggle={() => (t.completed_at ? reopen(t.id) : complete(t))} onEdit={() => setEditing(t.id)} />
+                  onToggle={g.later ? undefined : () => toggle(t)} onEdit={() => setEditing(t.id)} />
               ))}
             </ul>
           </section>
@@ -304,12 +355,12 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
 }
 
 function Row({ task: t, label, today, onToggle, onEdit }: {
-  task: Task; label?: Label; today: string; onToggle: () => void; onEdit: () => void;
+  task: Task; label?: Label; today: string; onToggle?: () => void; onEdit: () => void;
 }) {
   const late = !t.completed_at && t.due && t.due < today;
   return (
     <li className={t.completed_at ? "isdone" : undefined}>
-      <label className="check"><input type="checkbox" checked={!!t.completed_at} onChange={onToggle} aria-label={`Done: ${t.title}`} /></label>
+      {onToggle && <label className="check"><input type="checkbox" checked={!!t.completed_at} onChange={onToggle} aria-label={`Done: ${t.title}`} /></label>}
       <button className="task" onClick={onEdit}>
         <strong>{t.title}</strong>
         {t.notes && <span className="notes">{t.notes}</span>}

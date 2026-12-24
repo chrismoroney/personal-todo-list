@@ -1,0 +1,63 @@
+import { toDate } from "@/lib/dates";
+import type { Label, Task } from "@/lib/types";
+
+/** A task on a day. `later` marks a coming repeat, which isn't a saved task yet. */
+export type Item = { task: Task; later: boolean };
+
+const MONTH_LIMIT = 3;
+
+/** Whole weeks laid out as a grid. Phones get a list for a week and dots for a month. */
+export function Calendar({ mode, days, month, today, items, labelOf, onDay, onEdit, onToggle }: {
+  mode: "week" | "month"; days: string[];
+  /** YYYY-MM. Days outside it are dimmed in month mode. */
+  month: string;
+  today: string; items: Map<string, Item[]>; labelOf: Map<string, Label>;
+  onDay: (day: string) => void; onEdit: (t: Task) => void; onToggle: (t: Task) => void;
+}) {
+  const color = (t: Task) => labelOf.get(t.label_id ?? "")?.color;
+  return (
+    <div className={`cal ${mode}`}>
+      {mode === "month" && days.slice(0, 7).map((d) => (
+        <span key={d} className="dow" aria-hidden="true">{toDate(d).toLocaleDateString(undefined, { weekday: "short" })}</span>
+      ))}
+      {days.map((d) => {
+        const all = items.get(d) ?? [];
+        // "1 more" takes as much room as the task it would hide.
+        const some = mode === "week" || all.length <= MONTH_LIMIT + 1 ? all : all.slice(0, MONTH_LIMIT);
+        const full = toDate(d).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+        return (
+          <section key={d} className={mode === "month" && !d.startsWith(month) ? "cell outside" : "cell"}>
+            <button className="date" aria-current={d === today ? "date" : undefined} onClick={() => onDay(d)}
+              aria-label={`${full}, ${all.length} ${all.length === 1 ? "task" : "tasks"}`}>
+              {mode === "week" && <span>{toDate(d).toLocaleDateString(undefined, { weekday: "short" })}</span>}
+              <b>{toDate(d).getDate()}</b>
+            </button>
+            {mode === "month" && (
+              <span className="dots" aria-hidden="true">{all.slice(0, 4).map(({ task: t }) => <i key={t.id} style={{ background: color(t) }} />)}</span>
+            )}
+            <ul>
+              {some.map(({ task: t, later }) => {
+                const late = !later && !t.completed_at && d < today;
+                const state = later ? "later" : t.completed_at ? "isdone" : late ? "late" : undefined;
+                return (
+                  <li key={t.id} className={state}>
+                    {mode === "week" && !later && (
+                      <label className="check"><input type="checkbox" checked={!!t.completed_at} onChange={() => onToggle(t)} aria-label={`Done: ${t.title}`} /></label>
+                    )}
+                    <button className="item" title={t.title} onClick={() => onEdit(t)}>
+                      <i style={{ background: color(t) }} />
+                      <span>{t.title}</span>
+                      {later && <span className="sr">, coming repeat</span>}
+                      {late && <span className="sr">, overdue</span>}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            {all.length > some.length && <button className="more" onClick={() => onDay(d)}>{all.length - some.length} more</button>}
+          </section>
+        );
+      })}
+    </div>
+  );
+}

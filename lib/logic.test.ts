@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { nextDue } from "./dates.ts";
+import { comingRepeats, monthWeeks, nextDue, shiftMonth, weekOf } from "./dates.ts";
 import { parseQuickAdd } from "./parse.ts";
 
 const today = "2026-12-23"; // a Wednesday
@@ -32,6 +32,28 @@ test("yearly repeats keep the same month and day", () => {
 test("yearly repeats on February 29 come back in leap years", () => {
   assert.equal(nextDue("2028-02-29", "yearly", "2028-02-29", 29), "2029-02-28");
   assert.equal(nextDue("2031-02-28", "yearly", "2031-02-28", 29), "2032-02-29");
+});
+
+test("coming repeats fill the days on screen", () => {
+  assert.deepEqual(comingRepeats("2026-12-23", "daily", today, null, "2026-12-20", "2026-12-26"), ["2026-12-24", "2026-12-25", "2026-12-26"]);
+  assert.deepEqual(comingRepeats("2026-12-24", "weekdays", today, null, "2026-12-20", "2026-12-29"), ["2026-12-25", "2026-12-28", "2026-12-29"]);
+  assert.deepEqual(comingRepeats("2026-12-01", "weekly", today, null, "2026-11-29", "2027-01-05"), ["2026-12-29", "2027-01-05"]); // overdue
+  assert.deepEqual(comingRepeats("2026-12-31", "monthly", today, 31, "2027-02-01", "2027-03-31"), ["2027-02-28", "2027-03-31"]);
+  assert.deepEqual(comingRepeats("2026-12-23", "none", today, null, "2026-12-20", "2027-12-26"), []);
+});
+
+test("calendar weeks run Sunday to Saturday", () => {
+  assert.deepEqual([weekOf(today)[0], weekOf(today)[6]], ["2026-12-20", "2026-12-26"]);
+  assert.equal(weekOf("2026-12-20")[0], "2026-12-20");
+  const dec = monthWeeks(today);
+  assert.deepEqual([dec[0], dec.at(-1), dec.length], ["2026-11-29", "2027-01-02", 35]);
+  assert.equal(monthWeeks("2026-02-10").length, 28); // starts on a Sunday
+  assert.equal(monthWeeks("2026-08-31").length, 42);
+});
+
+test("changing month never skips a short one", () => {
+  assert.equal(shiftMonth("2027-01-31", 1), "2027-02-01");
+  assert.equal(shiftMonth("2027-01-31", -1), "2026-12-01");
 });
 
 test("quick add reads labels, dates and priority", () => {

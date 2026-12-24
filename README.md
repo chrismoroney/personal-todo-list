@@ -49,13 +49,18 @@ Type everything on one line, such as `Call the dentist #personal @fri !high`.
 
 When you finish a repeating task, the next one is created. If you missed a few, it skips ahead to the next date after today.
 
+## Week and month
+
+**Week** and **Month** show every task on its due date: overdue ones in red, finished ones crossed out, and later dates of a repeating task in italics. Tasks with no date are listed underneath. Use the arrows to move around, and select a date to open that day.
+
 ## Where things are
 
 | Path | What it holds |
 | --- | --- |
 | `components/Planner.tsx` | The main screen |
+| `components/Calendar.tsx` | The week and month grids |
 | `lib/store.ts` | Reading and writing, for both Supabase and demo mode |
-| `lib/dates.ts`, `lib/parse.ts` | Repeat rules and quick add |
+| `lib/dates.ts`, `lib/parse.ts` | Repeat rules, calendar dates and quick add |
 | `supabase/schema.sql` | Tables and access rules |
 
-Run `npm test` for the repeat and quick add tests, and `npm run build` to check the whole app.
+Run `npm test` for the repeat, calendar and quick add tests, and `npm run build` to check the whole app.
