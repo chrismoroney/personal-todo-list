@@ -1,18 +1,21 @@
 // To-do planner widget for Scriptable (scriptable.app) on iPhone.
 // Copy it from /widget on your planner's site, which fills in the three settings below.
+// Edit a widget and set Parameter to day, week or month to choose what it shows. Blank means day.
 // It only reads tasks. Your password is never saved: the sign-in it returns goes in the iOS Keychain.
 const SUPABASE_URL = "__SUPABASE_URL__";
 const SUPABASE_KEY = "__SUPABASE_KEY__";
 const SITE_URL = "__SITE_URL__";
 
 const SESSION = "todo-widget-session";
-const SAVED = "todo-widget-tasks";
+const SAVED = "todo-widget-saved-";
+const VIEWS = ["day", "week", "month"];
 const REFRESH_MINUTES = 15;
 
 const BG = Color.dynamic(new Color("#ffffff"), new Color("#171010"));
 const INK = Color.dynamic(new Color("#1f1211"), new Color("#f6eae8"));
 const SOFT = Color.dynamic(new Color("#6b5856"), new Color("#bba7a4"));
 const BRAND = Color.dynamic(new Color("#d01c0c"), new Color("#ff6a55"));
+const ON_BRAND = Color.dynamic(new Color("#ffffff"), new Color("#1f1211"));
 const BAD = Color.dynamic(new Color("#bf2f14"), new Color("#ff8f73"));
 
 class SignInNeeded extends Error {}
@@ -21,9 +24,67 @@ const read = (key) => (Keychain.contains(key) ? JSON.parse(Keychain.get(key)) : 
 const write = (key, value) => Keychain.set(key, JSON.stringify(value));
 const forget = (key) => { if (Keychain.contains(key)) Keychain.remove(key); };
 
+const signOut = () => [SESSION, "todo-widget-tasks", ...VIEWS.map((v) => SAVED + v)].forEach(forget);
+
+/** "week", "Weekly" and "w" all work. */
+function viewFrom(parameter) {
+  const typed = String(parameter ?? "").trim().toLowerCase();
+  return (typed && VIEWS.find((v) => v[0] === typed[0])) || "day";
+}
+
+// ---- Dates: YYYY-MM-DD text, with the same repeat rules as lib/dates.ts ----
 function toDay(d) {
   const pad = (n) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function toDate(day) {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+
+function addDays(day, n) {
+  const d = toDate(day);
+  return toDay(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n));
+}
+
+function nextDue(due, repeat, today, anchor) {
+  let next = due;
+  do {
+    if (repeat === "monthly" || repeat === "yearly") {
+      const d = toDate(next);
+      const month = d.getMonth() + (repeat === "yearly" ? 12 : 1);
+      const last = new Date(d.getFullYear(), month + 1, 0).getDate();
+      next = toDay(new Date(d.getFullYear(), month, Math.min(anchor, last)));
+    } else next = addDays(next, repeat === "weekly" ? 7 : 1);
+  } while (next <= today || (repeat === "weekdays" && [0, 6].includes(toDate(next).getDay())));
+  return next;
+}
+
+/** The days a view covers. Weeks run Sunday to Saturday, like the planner. */
+function daysIn(view, today) {
+  if (view === "day") return [today];
+  const d = toDate(today);
+  const start = view === "week" ? addDays(today, -d.getDay()) : addDays(today, 1 - d.getDate());
+  const count = view === "week" ? 7 : new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  return Array.from({ length: count }, (_, i) => addDays(start, i));
+}
+
+/** What's on each day: open tasks, then the later dates of repeating ones. */
+function byDay(tasks, days, today) {
+  const map = new Map(days.map((d) => [d, []]));
+  const end = days[days.length - 1];
+  for (const task of tasks) map.get(task.due)?.push({ task });
+  for (const task of tasks) {
+    if (task.repeat === "none") continue;
+    const anchor = task.repeat_day ?? toDate(task.due).getDate();
+    let next = nextDue(task.due, task.repeat, today, anchor);
+    while (next <= end) {
+      map.get(next)?.push({ task, later: true });
+      next = nextDue(next, task.repeat, today, anchor);
+    }
+  }
+  return map;
 }
 
 // ---- Supabase ----
@@ -52,22 +113,24 @@ async function startSession(grant, body) {
   throw status === 429 || status >= 500 ? new Error(message) : new SignInNeeded(message);
 }
 
-async function loadTasks() {
+async function loadTasks(view) {
   let session = read(SESSION);
   if (!session) throw new SignInNeeded("Not signed in.");
   const renew = async () => { session = await startSession("refresh_token", { refresh_token: session.refresh }); };
   if (session.expires < Date.now() + 60_000) await renew();
 
-  const path = "/rest/v1/tasks?select=title,due,labels(color)&completed_at=is.null"
-    + `&due=lte.${toDay(new Date())}&order=due.asc,priority.desc,created_at.asc`;
+  const days = daysIn(view, toDay(new Date()));
+  const path = "/rest/v1/tasks?select=title,due,repeat,repeat_day,labels(color)&completed_at=is.null"
+    + `&due=lte.${days[days.length - 1]}&order=due.asc,priority.desc,created_at.asc`;
   let result = await send(path, { token: session.access });
   if (result.status === 401) {
     await renew();
     result = await send(path, { token: session.access });
   }
   if (result.status !== 200) throw new Error(result.json.message || `Couldn't load tasks (${result.status}).`);
-  const data = { total: result.json.length, tasks: result.json.slice(0, 12), at: Date.now() };
-  write(SAVED, data);
+  const data = { tasks: result.json, at: Date.now() };
+  // Kept for when there's no connection.
+  write(SAVED + view, { ...data, tasks: data.tasks.slice(0, 300) });
   return data;
 }
 
@@ -80,35 +143,138 @@ function addText(to, text, font, color, lines = 1) {
   return t;
 }
 
-function build(family, data, problem) {
+const format = (day, options) => toDate(day).toLocaleDateString(undefined, options);
+
+/** A fixed-size line, which centers what's in it. */
+function addLine(to, width, height) {
+  const line = to.addStack();
+  line.size = new Size(width, height);
+  line.centerAlignContent();
+  return line;
+}
+
+function addDot(to, task, size, { faded, color } = {}) {
+  const dot = to.addImage(SFSymbol.named("circle.fill").image);
+  dot.imageSize = new Size(size, size);
+  dot.tintColor = color ?? (task.labels ? new Color(task.labels.color) : SOFT);
+  if (faded) dot.imageOpacity = 0.5;
+}
+
+/** One day in a calendar: an optional weekday letter, the date, and a dot per task. */
+function addCell(row, day, items, today, { width, height, font, dots, letter }) {
+  const cell = row.addStack();
+  cell.size = new Size(width, height);
+  cell.layoutVertically();
+  cell.centerAlignContent();
+  if (!day) return cell.addSpacer(); // Keeps the empty cell's space
+  const isToday = day === today;
+  if (isToday) {
+    cell.backgroundColor = BRAND;
+    cell.cornerRadius = 5;
+  }
+  if (letter) addText(addLine(cell, width, font - 1), format(day, { weekday: "narrow" }), Font.systemFont(font - 3), isToday ? ON_BRAND : SOFT);
+  const late = day < today && items.length > 0;
+  const date = addText(addLine(cell, width, font + 2), String(toDate(day).getDate()), isToday ? Font.boldSystemFont(font) : Font.systemFont(font),
+    isToday ? ON_BRAND : late ? BAD : day < today ? SOFT : INK);
+  date.minimumScaleFactor = 0.7;
+  const size = font > 12 ? 5 : 3;
+  const marks = addLine(cell, width, size);
+  marks.spacing = 2;
+  for (const { task, later } of items.slice(0, dots)) addDot(marks, task, size, { faded: later, color: isToday ? ON_BRAND : null });
+}
+
+function addWeek(to, items, today, cell) {
+  const row = to.addStack();
+  [...items].forEach(([day, list], i) => {
+    if (i) row.addSpacer();
+    addCell(row, day, list, today, { ...cell, letter: true });
+  });
+}
+
+function addMonth(to, items, today, cell) {
+  const grid = to.addStack();
+  grid.layoutVertically();
+  if (!cell.stretch) grid.size = new Size(cell.width * 7, 0);
+  const days = [...items.keys()];
+  const cells = [...Array(toDate(days[0]).getDay()).fill(null), ...days];
+  while (cells.length % 7) cells.push(null);
+  const letters = grid.addStack();
+  for (let i = 0; i < 7; i++) {
+    if (i && cell.stretch) letters.addSpacer();
+    addText(addLine(letters, cell.width, cell.font + 3), format(addDays("2023-01-01", i), { weekday: "narrow" }), Font.systemFont(cell.font - 1), SOFT); // a Sunday
+  }
+  for (let i = 0; i < cells.length; i += 7) {
+    const row = grid.addStack();
+    cells.slice(i, i + 7).forEach((day, n) => {
+      if (n && cell.stretch) row.addSpacer();
+      addCell(row, day, items.get(day) ?? [], today, cell);
+    });
+  }
+}
+
+/** The list of tasks. A last line says how many didn't fit, when there's room to spare for it. */
+function addList(to, tasks, today, room, view, showDay) {
+  const list = to.addStack();
+  list.layoutVertically();
+  list.spacing = 4;
+  if (!tasks.length) {
+    addText(list, view === "day" ? "Nothing due today." : `Nothing left this ${view}.`, Font.systemFont(13), SOFT, 2);
+    return;
+  }
+  const shown = tasks.slice(0, tasks.length > room && room > 3 ? room - 1 : room);
+  for (const t of shown) {
+    const late = t.due < today;
+    const row = list.addStack();
+    row.centerAlignContent();
+    row.spacing = 6;
+    addDot(row, t, 7);
+    addText(row, t.title, Font.systemFont(13), late ? BAD : INK);
+    if (showDay && t.due !== today) {
+      row.addSpacer();
+      const soon = view === "week" && !late;
+      addText(row, format(t.due, soon ? { weekday: "short" } : { month: "short", day: "numeric" }), Font.systemFont(11), late ? BAD : SOFT);
+    }
+  }
+  if (tasks.length > shown.length && room > 3) addText(list, `+${tasks.length - shown.length} more`, Font.systemFont(11), SOFT);
+}
+
+/** Each size gets its own layout: small is a glance, medium adds tasks, large shows the most. */
+function build(family, view, data, problem) {
   const w = new ListWidget();
-  w.url = SITE_URL;
+  w.url = view === "day" ? SITE_URL : `${SITE_URL}/?view=${view}`;
   const now = new Date();
+  const today = toDay(now);
   // iOS treats this as the earliest time, and decides when to actually refresh.
-  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
-  w.refreshAfterDate = new Date(Math.min(now.getTime() + REFRESH_MINUTES * 60_000, midnight));
+  w.refreshAfterDate = new Date(Math.min(now.getTime() + REFRESH_MINUTES * 60_000, toDate(addDays(today, 1)).getTime()));
+  const days = daysIn(view, today);
+  // A saved copy can be from an earlier day.
+  const tasks = (data?.tasks ?? []).filter((t) => t.due <= days[days.length - 1]);
 
   // Lock Screen: iOS picks the colors.
   if (family.startsWith("accessory")) {
-    if (!data) addText(w, "Sign in", Font.caption1());
-    else if (family === "accessoryCircular") {
-      const n = addText(w, String(data.total), Font.boldSystemFont(22));
-      n.centerAlignText();
-    } else {
-      addText(w, data.total ? `${data.total} to do` : "All done", Font.headline());
-      if (family === "accessoryRectangular") for (const t of data.tasks.slice(0, 2)) addText(w, t.title, Font.caption1());
+    if (!data) addText(w, "Can't load", Font.caption1());
+    else if (family === "accessoryCircular") addText(w, String(tasks.length), Font.boldSystemFont(22)).centerAlignText();
+    else {
+      const when = view === "day" ? "today" : `this ${view}`;
+      addText(w, tasks.length ? `${tasks.length} to do ${when}` : `Clear ${when}`, Font.headline());
+      if (family === "accessoryRectangular") for (const t of tasks.slice(0, 2)) addText(w, t.title, Font.caption1());
     }
     return w;
   }
 
+  const small = family === "small";
+  const large = family === "large";
+  const extraLarge = family === "extraLarge";
   w.backgroundColor = BG;
-  w.setPadding(14, 14, 14, 14);
+  w.setPadding(12, 14, 12, 14);
+
   const top = w.addStack();
   top.centerAlignContent();
-  addText(top, "Today", Font.boldSystemFont(16), BRAND);
+  const title = view === "day" ? "Today" : view === "week" ? "This week" : format(today, { month: "long" });
+  addText(top, title, Font.boldSystemFont(small ? 14 : 16), BRAND);
   top.addSpacer();
-  if (data) addText(top, String(data.total), Font.boldSystemFont(16), INK);
-  w.addSpacer(8);
+  if (data) addText(top, String(tasks.length), Font.boldSystemFont(small ? 14 : 16), INK);
+  w.addSpacer(view === "month" && !large && !extraLarge ? 2 : 6);
 
   if (!data) {
     addText(w, problem, Font.systemFont(13), SOFT, 5);
@@ -116,37 +282,48 @@ function build(family, data, problem) {
     return w;
   }
 
-  const today = toDay(now);
-  const room = family === "large" || family === "extraLarge" ? 11 : 4;
-  // Leave the last line for "+ more" when they don't all fit.
-  const shown = data.tasks.slice(0, data.total > room ? room - 1 : room);
-  if (!shown.length) addText(w, "Nothing due today.", Font.systemFont(14), SOFT, 2);
-  for (const t of shown) {
-    const row = w.addStack();
-    row.centerAlignContent();
-    row.spacing = 7;
-    const dot = addText(row, "●", Font.systemFont(9), SOFT);
-    if (t.labels) dot.textColor = new Color(t.labels.color);
-    addText(row, t.title, Font.systemFont(14), t.due < today ? BAD : INK);
-    w.addSpacer(5);
+  if (view === "day") addList(w, tasks, today, large || extraLarge ? 12 : 4, view, !small);
+  else {
+    const items = byDay(tasks, days, today);
+    if (view === "week") {
+      addWeek(w, items, today, small ? { width: 16, height: 32, font: 11, dots: 1 } : { width: 36, height: large || extraLarge ? 46 : 40, font: 15, dots: 3 });
+      w.addSpacer(6);
+      addList(w, tasks, today, small || !(large || extraLarge) ? 2 : 9, view, !small);
+    } else if (small) addMonth(w, items, today, { width: 16, height: 14, font: 9, dots: 2 });
+    else if (large) {
+      addMonth(w, items, today, { width: 36, height: 25, font: 13, dots: 3, stretch: true });
+      w.addSpacer(6);
+      addList(w, tasks, today, 4, view, true);
+    } else {
+      const both = w.addStack();
+      both.topAlignContent();
+      addMonth(both, items, today, extraLarge ? { width: 42, height: 38, font: 15, dots: 3 } : { width: 18, height: 14, font: 9, dots: 2 });
+      both.addSpacer(16);
+      addList(both, tasks, today, extraLarge ? 11 : 4, view, extraLarge);
+      both.addSpacer();
+    }
   }
-  if (data.total > shown.length) addText(w, `+${data.total - shown.length} more`, Font.systemFont(12), SOFT);
   w.addSpacer();
   if (problem) {
     const f = new DateFormatter();
     f.useShortDateStyle();
     f.useShortTimeStyle();
-    addText(w, `${problem} Saved ${f.string(new Date(data.at))}`, Font.systemFont(10), SOFT, 2);
+    // The small and medium sizes have no spare line, so it goes beside the title.
+    if (large || extraLarge) addText(w, `${problem} Saved ${f.string(new Date(data.at))}`, Font.systemFont(10), SOFT);
+    else {
+      top.addSpacer(4);
+      addText(top, small ? "old" : `Saved ${f.string(new Date(data.at))}`, Font.systemFont(10), SOFT);
+    }
   }
   return w;
 }
 
-async function render(family) {
+async function render(family, view) {
   try {
-    return build(family, await loadTasks());
+    return build(family, view, await loadTasks(view));
   } catch (e) {
-    if (e instanceof SignInNeeded) return build(family, null, "Open Scriptable and run this script to sign in.");
-    return build(family, read(SAVED), "Couldn't refresh.");
+    if (e instanceof SignInNeeded) return build(family, view, null, "Open Scriptable and run this script to sign in.");
+    return build(family, view, read(SAVED + view), "Couldn't refresh.");
   }
 }
 
@@ -171,6 +348,14 @@ async function signIn() {
   }
 }
 
+async function choose(title, options) {
+  const menu = new Alert();
+  menu.title = title;
+  for (const o of options) menu.addAction(o);
+  menu.addCancelAction("Cancel");
+  return menu.presentSheet();
+}
+
 async function runInApp() {
   if (read(SESSION)) {
     const menu = new Alert();
@@ -182,15 +367,19 @@ async function runInApp() {
     const choice = await menu.presentSheet();
     if (choice === -1) return;
     if (choice === 2) {
-      forget(SESSION);
-      forget(SAVED);
+      signOut();
       return;
     }
     if (choice === 1 && !(await signIn())) return;
   } else if (!(await signIn())) return;
-  await (await render("medium")).presentMedium();
+  const view = await choose("Show", ["Day", "Week", "Month"]);
+  if (view === -1) return;
+  const size = await choose("Size", ["Small", "Medium", "Large"]);
+  if (size === -1) return;
+  const w = await render(["small", "medium", "large"][size], VIEWS[view]);
+  await [() => w.presentSmall(), () => w.presentMedium(), () => w.presentLarge()][size]();
 }
 
-if (config.runsInWidget || config.runsInAccessoryWidget) Script.setWidget(await render(config.widgetFamily || "medium"));
+if (config.runsInWidget || config.runsInAccessoryWidget) Script.setWidget(await render(config.widgetFamily || "medium", viewFrom(args.widgetParameter)));
 else await runInApp();
 Script.complete();
