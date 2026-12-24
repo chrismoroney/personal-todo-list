@@ -23,6 +23,13 @@ enum Day {
         return p.count == 3 ? make(p[0], p[1], p[2]) : .distantPast
     }
 
+    /// "14:30" as the phone's own clock shows it, such as 2:30 PM.
+    static func clock(_ time: String) -> String? {
+        let p = time.split(separator: ":").compactMap { Int($0) }
+        guard p.count >= 2, let date = calendar.date(from: DateComponents(year: 2000, month: 1, day: 1, hour: p[0], minute: p[1])) else { return nil }
+        return date.formatted(date: .omitted, time: .shortened)
+    }
+
     static func add(_ n: Int, to day: String) -> String {
         from(calendar.date(byAdding: .day, value: n, to: date(day))!)
     }

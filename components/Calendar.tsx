@@ -1,4 +1,4 @@
-import { toDate } from "@/lib/dates";
+import { friendlyTime, toDate } from "@/lib/dates";
 import type { Label, Task } from "@/lib/types";
 
 /** A task on a day. `later` marks a coming repeat, which isn't a saved task yet. */
@@ -37,6 +37,7 @@ export function Calendar({ mode, days, month, today, items, labelOf, onDay, onEd
             )}
             <ul>
               {some.map(({ task: t, later }) => {
+                const name = t.start_time ? `${friendlyTime(t.start_time)} ${t.title}` : t.title;
                 const late = !later && !t.completed_at && d < today;
                 const state = later ? "later" : t.completed_at ? "isdone" : late ? "late" : undefined;
                 return (
@@ -44,10 +45,10 @@ export function Calendar({ mode, days, month, today, items, labelOf, onDay, onEd
                     {!later && (
                       <label className="check"><input type="checkbox" checked={!!t.completed_at} style={mode === "month" ? { borderColor: color(t) } : undefined} onChange={() => onToggle(t)} aria-label={`Done: ${t.title}`} /></label>
                     )}
-                    <button className="item" title={t.title} onClick={() => onEdit(t)}>
+                    <button className="item" title={name} onClick={() => onEdit(t)}>
                       {/* In a month the checkbox carries the label color, to leave room for the title. */}
                       {(mode === "week" || later) && <i style={{ background: color(t) }} />}
-                      <span>{t.title}</span>
+                      <span>{name}</span>
                       {later && <span className="sr">, coming repeat</span>}
                       {late && <span className="sr">, overdue</span>}
                     </button>

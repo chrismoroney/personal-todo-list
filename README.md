@@ -29,6 +29,8 @@ Open http://localhost:3000. Until you connect a database, the app runs in demo m
 
 Git ignores `.env.local`. Use only the publishable key: a secret or `service_role` key would give anyone who opens the site full access to your data.
 
+If your database is from before tasks had times, run [`supabase/add-times.sql`](supabase/add-times.sql) once in the SQL Editor before you put the new version online.
+
 ## Put it online
 
 1. Push this repo to GitHub.
@@ -60,12 +62,13 @@ If you fork this, change `io.github.chrismoroney.todo` to your own identifier th
 
 ## Quick add
 
-Type everything on one line, such as `Call the dentist #personal @fri !high`.
+Type everything on one line, such as `Call the dentist #personal @fri @3pm !high`.
 
 | Type | For |
 | --- | --- |
 | `#work` | A label. The first few letters are enough. For a name with spaces, use dashes: `#side-project` |
 | `@today` `@tomorrow` `@fri` `@12/30` | A due date. `12/30` is month, then day |
+| `@3pm` `@15:30` `@3pm-4:30pm` | A time, or a start and end. Without a date, it's today unless the view you're in sets one |
 | `!low` `!med` `!high` | A priority |
 
 When you finish a repeating task, the next one is created. If you missed a few, it skips ahead to the next date after today.

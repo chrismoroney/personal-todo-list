@@ -68,6 +68,16 @@ export function monthWeeks(day: string) {
   return days;
 }
 
+/** "14:30" as the person's own clock shows it, such as 2:30 PM. */
+function friendlyClock(time: string) {
+  const [h, m] = time.split(":").map(Number);
+  return new Date(2000, 0, 1, h, m).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+}
+
+export function friendlyTime(start: string, end?: string | null) {
+  return end ? `${friendlyClock(start)} – ${friendlyClock(end)}` : friendlyClock(start);
+}
+
 export function friendlyDay(day: string, today: string) {
   if (day === today) return "Today";
   if (day === addDays(today, 1)) return "Tomorrow";

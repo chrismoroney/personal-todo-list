@@ -123,8 +123,8 @@ async function loadTasks(view) {
   if (session.expires < Date.now() + 60_000) await renew();
 
   const days = daysIn(view, toDay(new Date()));
-  const path = "/rest/v1/tasks?select=id,title,due,repeat,repeat_day,labels(color)&completed_at=is.null"
-    + `&due=lte.${days[days.length - 1]}&order=due.asc,priority.desc,created_at.asc`;
+  const path = "/rest/v1/tasks?select=id,title,due,start_time,repeat,repeat_day,labels(color)&completed_at=is.null"
+    + `&due=lte.${days[days.length - 1]}&order=due.asc,start_time.asc,priority.desc,created_at.asc`;
   let result = await send(path, { token: session.access });
   if (result.status === 401) {
     await renew();
@@ -138,6 +138,13 @@ async function loadTasks(view) {
 }
 
 // ---- Widget ----
+/** The time and title, so a cut-off line still shows when it is. */
+function nameOf(task) {
+  if (!task.start_time) return task.title;
+  const [h, m] = task.start_time.split(":").map(Number);
+  return `${new Date(2000, 0, 1, h, m).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })} ${task.title}`;
+}
+
 function addText(to, text, font, color, lines = 1) {
   const t = to.addText(text);
   t.font = font;
@@ -234,7 +241,7 @@ function addList(to, tasks, today, room, view, showDay) {
     // Small widgets ignore this: iOS gives them a single link.
     row.url = `${SITE_URL}/?day=${t.due}&task=${t.id}`;
     addDot(row, t, 7);
-    addText(row, t.title, Font.systemFont(13), late ? BAD : INK);
+    addText(row, nameOf(t), Font.systemFont(13), late ? BAD : INK);
     if (showDay && t.due !== today) {
       row.addSpacer();
       const soon = view === "week" && !late;
@@ -263,7 +270,7 @@ function build(family, view, data, problem) {
     else {
       const when = view === "day" ? "today" : `this ${view}`;
       addText(w, tasks.length ? `${tasks.length} to do ${when}` : `Clear ${when}`, Font.headline());
-      if (family === "accessoryRectangular") for (const t of tasks.slice(0, 2)) addText(w, t.title, Font.caption1());
+      if (family === "accessoryRectangular") for (const t of tasks.slice(0, 2)) addText(w, nameOf(t), Font.caption1());
     }
     return w;
   }

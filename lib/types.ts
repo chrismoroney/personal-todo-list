@@ -8,6 +8,8 @@ export type Task = {
   notes: string;
   label_id: string | null;
   due: string | null; // YYYY-MM-DD, a local calendar date
+  start_time: string | null; // HH:MM on a 24-hour clock, only with a due date
+  end_time: string | null; // HH:MM, later than start_time
   priority: number; // 0 none, 1 low, 2 medium, 3 high
   repeat: Repeat;
   repeat_day: number | null;

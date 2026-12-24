@@ -8,6 +8,8 @@ struct TodoTask: Codable, Hashable, Identifiable {
     var id: String
     var title: String
     var due: String?
+    /// HH:MM on a 24-hour clock.
+    var start_time: String?
     var priority = 0
     var `repeat` = "none"
     var repeat_day: Int?
