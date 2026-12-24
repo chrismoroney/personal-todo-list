@@ -35,7 +35,13 @@ Git ignores `.env.local`. Use only the publishable key: a secret or `service_rol
 2. In [Vercel](https://vercel.com), import the repo.
 3. Add the same two settings from `.env.local` as environment variables, then deploy. If you add or change them later, redeploy.
 
-Each push to `main` then updates the site. On a phone, open the site and choose **Add to Home Screen**.
+Each push to `main` then updates the site.
+
+## On your phone
+
+Open the site in Safari on iPhone, or Chrome on Android, and choose **Add to Home Screen**. It opens full screen like an app.
+
+On iPhone you can also add a widget that lists what's due today and overdue. Open `/widget` on your site and follow the steps. It uses the free [Scriptable](https://scriptable.app) app. The widget only shows tasks: tap it to open the planner in your browser and check them off. iOS decides how often it refreshes.
 
 ## Quick add
 
@@ -61,6 +67,7 @@ When you finish a repeating task, the next one is created. If you missed a few, 
 | `components/Calendar.tsx` | The week and month grids |
 | `lib/store.ts` | Reading and writing, for both Supabase and demo mode |
 | `lib/dates.ts`, `lib/parse.ts` | Repeat rules, calendar dates and quick add |
+| `widget/scriptable.js` | The iPhone widget |
 | `supabase/schema.sql` | Tables and access rules |
 
 Run `npm test` for the repeat, calendar and quick add tests, and `npm run build` to check the whole app.
