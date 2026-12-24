@@ -19,16 +19,19 @@ export default async function WidgetPage() {
   return (
     <main className="wrap setup">
       <h1>iPhone widget</h1>
-      <p>See what&apos;s due today and overdue on your Home Screen. Open this page on your iPhone.</p>
+      <p>See your day, week or month on your Home Screen. Open this page on your iPhone.</p>
       {script ? (
         <ol>
           <li>Install the free <a href="https://apps.apple.com/app/scriptable/id1405459188">Scriptable</a> app.</li>
           <li>Copy the script. <CopyScript script={script} /></li>
           <li>In Scriptable, tap <b>+</b>, paste, and rename the script <b>To-do</b>.</li>
-          <li>Tap the play button and sign in with your planner email and password.</li>
-          <li>Touch and hold your Home Screen, add a <b>Scriptable</b> widget, then touch and hold the widget, choose <b>Edit Widget</b> and set <b>Script</b> to <b>To-do</b>.</li>
+          <li>Tap the play button. This adds <b>To-do Day</b>, <b>To-do Week</b> and <b>To-do Month</b> to your scripts. Then sign in with your planner email and password.</li>
+          <li>Touch and hold your Home Screen and add a <b>Scriptable</b> widget in the size you want. Small shows today. Medium and large can show a day, week or month.</li>
+          <li>While the icons are still jiggling, tap the new widget. Under <b>Script</b>, pick <b>To-do Day</b>, <b>To-do Week</b> or <b>To-do Month</b>.</li>
         </ol>
       ) : <p>Connect your database first. The README explains how.</p>}
+      {script && <p>To change a widget later, touch and hold it and choose <b>Edit Widget</b>. Already have the script? Copy it again, paste it over your <b>To-do</b> script and tap play once to update every widget. You&apos;ll stay signed in.</p>}
+      {script && <p>On medium and large widgets, tap a day or a task to open it in your planner. Links open in Safari, so sign in there too.</p>}
       <p><a href="/">Back to your planner</a></p>
     </main>
   );

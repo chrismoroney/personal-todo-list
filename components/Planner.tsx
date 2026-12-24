@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { addDays, comingRepeats, friendlyDay, monthWeeks, nextDue, shiftMonth, toDate, toDay, weekOf } from "@/lib/dates";
+import { addDays, comingRepeats, friendlyDay, isRealDay, monthWeeks, nextDue, shiftMonth, toDate, toDay, weekOf } from "@/lib/dates";
 import { parseQuickAdd } from "@/lib/parse";
 import { supabase, type Store } from "@/lib/store";
 import type { Label, Task } from "@/lib/types";
@@ -25,6 +25,16 @@ function useToday() {
   return today;
 }
 
+/** The iPhone widget links to ?view=week, ?view=month, or ?day=2026-12-31 with an optional &task=id. */
+function readLink(today: string): { view: View; day: string; task: string | null } {
+  const q = new URLSearchParams(location.search);
+  const view = q.get("view");
+  const day = q.get("day") ?? "";
+  const task = q.get("task");
+  if (isRealDay(day) && day !== today) return { view: "day", day, task };
+  return { view: view === "week" || view === "month" ? view : "today", day: today, task };
+}
+
 const byUrgency = (a: Task, b: Task) =>
   (a.due ?? "9999").localeCompare(b.due ?? "9999") || b.priority - a.priority || a.created_at.localeCompare(b.created_at);
 
@@ -38,18 +48,22 @@ function schedule(due: string | null, repeat: Task["repeat"], today: string) {
 export function Planner({ store, email, demo }: { store: Store; email?: string; demo: boolean }) {
   const { data, error, setError, change, reload } = usePlanner(store);
   const today = useToday();
-  const [view, setView] = useState<View>("today");
-  const [day, setDay] = useState(today);
+  const [link] = useState(() => readLink(today));
+  const [view, setView] = useState<View>(link.view);
+  const [day, setDay] = useState(link.day);
   const [filter, setFilter] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [text, setText] = useState("");
   const [picked, setPicked] = useState<Partial<Details>>({});
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(link.task);
   const [managing, setManaging] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);
   const [adding, setAdding] = useState(false);
   const addBox = useRef<HTMLInputElement>(null);
   const addForm = useRef<HTMLFormElement>(null);
+
+  // Follow a link once, so that reloading the page later doesn't open it again.
+  useEffect(() => { if (location.search) history.replaceState(null, "", location.pathname); }, []);
 
   // Phones hide the add details when not in use. Wait for the click to finish before
   // hiding them, or the list would move out from under the finger.
@@ -322,6 +336,7 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
 
       {edited && (
         <EditTask key={edited.id} task={edited} labels={labels} onClose={() => setEditing(null)} onDelete={() => remove(edited)}
+          onToggle={() => { toggle(edited); setEditing(null); }}
           onSave={(f) => {
             const moved = f.due !== edited.due || f.repeat !== edited.repeat;
             patchTask(edited.id, moved ? { ...f, ...schedule(f.due ?? null, f.repeat ?? "none", today) } : f);

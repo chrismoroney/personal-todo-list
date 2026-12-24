@@ -41,7 +41,22 @@ Each push to `main` then updates the site.
 
 Open the site in Safari on iPhone, or Chrome on Android, and choose **Add to Home Screen**. It opens full screen like an app.
 
-On iPhone you can also add a widget that lists what's due today and overdue. Open `/widget` on your site and follow the steps. It uses the free [Scriptable](https://scriptable.app) app. The widget only shows tasks: tap it to open the planner in your browser and check them off. iOS decides how often it refreshes.
+On iPhone you can also add widgets for your day, week or month. Small widgets show today; medium and large can show any of the three. Open `/widget` on your site and follow the steps. It uses the free [Scriptable](https://scriptable.app) app. To choose a view, edit the widget and set **Script** to **To-do Day**, **To-do Week** or **To-do Month**. Tap a day or a task on a medium or large widget to open it in your browser, where you can mark the task done. iOS decides how often they refresh. After an update to the script, copy it from `/widget` again, paste it over **To-do** in Scriptable and run it once.
+
+## iPhone app
+
+The `ios` folder has an iPhone app with Day, Week and Month widgets that work right on the Home Screen: tap a day to see its tasks, check them off, and move between weeks and months. The app itself opens your planner. It needs a Mac with Xcode, and iOS 17 or later.
+
+1. Run `ios/setup.sh`. It copies your project URL and publishable key from `.env.local` into the app. If your site isn't the one in the script, add its address: `ios/setup.sh https://your-site.vercel.app`.
+2. Open `ios/ToDo.xcodeproj` in Xcode. Under **Signing & Capabilities**, choose your team for both **ToDo** and **ToDoWidget**.
+3. Connect your iPhone, choose it at the top of the window and press Run.
+4. Open the app and sign in, then add a **To-do** widget from the Home Screen.
+
+Widgets can't scroll, so the arrows under a long list page through it. A task you check off without a connection is kept on your phone, marked with a crossed-out cloud, and saved the next time the widget refreshes. Widgets ask for new tasks about every 30 minutes, and right after you change something in the app. If a widget shows a time next to the refresh button, its tasks are from then.
+
+With a free Apple account the app stops opening after 7 days. Press Run again to renew it. A paid developer account lasts a year.
+
+If you fork this, change `io.github.chrismoroney.todo` to your own identifier throughout the `ios` folder.
 
 ## Quick add
 
@@ -68,6 +83,7 @@ When you finish a repeating task, the next one is created. If you missed a few, 
 | `lib/store.ts` | Reading and writing, for both Supabase and demo mode |
 | `lib/dates.ts`, `lib/parse.ts` | Repeat rules, calendar dates and quick add |
 | `widget/scriptable.js` | The iPhone widget |
+| `ios/` | The iPhone app and its widgets |
 | `supabase/schema.sql` | Tables and access rules |
 
 Run `npm test` for the repeat, calendar and quick add tests, and `npm run build` to check the whole app.
