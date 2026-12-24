@@ -45,6 +45,7 @@ struct TaskRow: View {
     var today: String
     /// Shows the date, unless it's today.
     var showDay: Bool
+    var unsaved = false
 
     var body: some View {
         let t = item.task
@@ -62,6 +63,9 @@ struct TaskRow: View {
                     Text(t.title).font(.system(size: 13)).strikethrough(t.isDone).italic(item.later)
                         .foregroundStyle(late ? Color.late : t.isDone || item.later ? .soft : .ink)
                     Spacer(minLength: 0)
+                    if unsaved {
+                        Image(systemName: "icloud.slash").font(.system(size: 11)).foregroundStyle(Color.soft).accessibilityLabel("Not saved yet")
+                    }
                     if showDay && item.day != today {
                         Text(words(item.day, .dateTime.month(.abbreviated).day())).font(.system(size: 11))
                             .foregroundStyle(late ? Color.late : .soft).layoutPriority(1)
@@ -72,42 +76,94 @@ struct TaskRow: View {
     }
 }
 
-/// As many tasks as fit, with a last line for the rest.
+/// As many tasks as fit. If there are more, the last line has arrows to page through them.
 struct TaskList: View {
     var items: [DayItem]
-    var today: String
+    var entry: Entry
+    var slot: String
     var showDay: Bool
     var empty: String
 
     var body: some View {
         GeometryReader { box in
             let room = max(1, Int(box.size.height / 22))
-            let shown = items.count > room && room > 2 ? room - 1 : room
+            let paged = items.count > room && room > 1
+            let size = paged ? room - 1 : room
+            let place = Place.load(slot, today: entry.today)
+            // The list may have become shorter since the last tap.
+            let last = paged ? (items.count - 1) / size : 0
+            let page = min(place.page, last)
+            let from = page * size
             VStack(alignment: .leading, spacing: 0) {
                 if items.isEmpty { Text(empty).font(.system(size: 13)).foregroundStyle(Color.soft).padding(.top, 3) }
-                ForEach(items.prefix(shown)) { TaskRow(item: $0, today: today, showDay: showDay) }
-                if items.count > shown && room > 2 {
-                    Text("+\(items.count - shown) more").font(.system(size: 11)).foregroundStyle(Color.soft).frame(height: 22)
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(items.dropFirst(from).prefix(size)) {
+                        TaskRow(item: $0, today: entry.today, showDay: showDay, unsaved: entry.unsaved.contains($0.task.id))
+                    }
                 }
-            }
+                .frame(maxWidth: .infinity, maxHeight: paged ? CGFloat(size) * 22 : nil, alignment: .topLeading)
+                .id(page).transition(.push(from: place.back ? .top : .bottom))
+                if paged {
+                    HStack(spacing: 0) {
+                        Text("\(from + 1)–\(min(from + size, items.count)) of \(items.count)").font(.system(size: 11)).foregroundStyle(Color.soft)
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                        Spacer(minLength: 0)
+                        arrow("chevron.up", "Previous tasks", page - 1, on: page > 0)
+                        arrow("chevron.down", "More tasks", page + 1, on: page < last)
+                    }.frame(height: 22).background(Color.paper)
+                }
+            }.clipped()
         }
+    }
+}
+
+extension TaskList {
+    private func arrow(_ icon: String, _ label: String, _ page: Int, on: Bool) -> some View {
+        Button(intent: ShowPage(slot: slot, page: page)) { ArrowIcon(name: icon).opacity(on ? 1 : 0.25) }
+            .buttonStyle(.plain).disabled(!on).accessibilityLabel(label)
+    }
+}
+
+/// Taller to tap than the line it sits on.
+struct ArrowIcon: View {
+    var name: String
+    var width: CGFloat = 38
+    var body: some View {
+        Image(systemName: name).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.ink)
+            .frame(width: width, height: 32).contentShape(.rect).padding(.vertical, -5)
+    }
+}
+
+/// Downloads the tasks again. Says when they're from if that's a while ago.
+struct RefreshButton: View {
+    var entry: Entry
+    var short = false
+    var body: some View {
+        Button(intent: Refresh()) {
+            HStack(spacing: 4) {
+                if let at = entry.oldSince {
+                    let time = at.formatted(Day.from(at) == entry.today ? .dateTime.hour().minute() : .dateTime.month(.abbreviated).day())
+                    Text(short ? time : "Updated \(time)").font(.system(size: 11, weight: .regular)).minimumScaleFactor(0.7)
+                }
+                Image(systemName: "arrow.clockwise").font(.system(size: 12, weight: .semibold))
+            }
+            .foregroundStyle(Color.soft).frame(minWidth: 26, minHeight: 32, alignment: .trailing).contentShape(.rect).padding(.vertical, -5)
+        }.buttonStyle(.plain).accessibilityLabel(entry.oldSince == nil ? "Refresh" : "Refresh. Not up to date")
     }
 }
 
 struct Header<Buttons: View>: View {
     var title: String
     var count: Int?
-    var offline: Bool
     @ViewBuilder var buttons: Buttons
 
     var body: some View {
         HStack(spacing: 6) {
             Text(title).foregroundStyle(Color.brand).widgetAccentable().minimumScaleFactor(0.7)
-            if offline { Image(systemName: "wifi.slash").font(.system(size: 11)).foregroundStyle(Color.soft).accessibilityLabel("Not up to date") }
             Spacer(minLength: 0)
             if let count { Text("\(count)").foregroundStyle(Color.ink).accessibilityLabel("\(count) to do") }
             buttons
-        }.font(.system(size: 15, weight: .bold)).lineLimit(1).frame(height: 20)
+        }.font(.system(size: 15, weight: .bold)).lineLimit(1).frame(height: 22)
     }
 }
 
@@ -119,8 +175,10 @@ struct DayView: View {
     var body: some View {
         let items = snapshot.agenda(through: entry.today, today: entry.today)
         VStack(alignment: .leading, spacing: 4) {
-            Header(title: "Today", count: items.filter { !$0.task.isDone }.count, offline: entry.status == .offline) {}
-            TaskList(items: items, today: entry.today, showDay: family != .systemSmall, empty: "Nothing due today.")
+            Header(title: "Today", count: items.filter { !$0.task.isDone }.count) {
+                RefreshButton(entry: entry, short: family == .systemSmall)
+            }
+            TaskList(items: items, entry: entry, slot: "day.\(family)", showDay: family != .systemSmall, empty: "Nothing due today.")
         }
     }
 }
@@ -181,10 +239,13 @@ struct CalendarView: View {
         // Without a tapped day, list what's left in the current period, overdue included. Other periods list everything on them.
         let items = place.selected.map { map[$0] ?? [] }
             ?? (current ? snapshot.agenda(through: days.last!, today: today) : days.flatMap { map[$0] ?? [] })
-        let list = TaskList(items: items, today: today, showDay: place.selected == nil && !(mode == .month && family == .systemMedium),
+        let list = TaskList(items: items, entry: entry, slot: slot, showDay: place.selected == nil && !(mode == .month && family == .systemMedium),
                             empty: current && place.selected == nil ? "Nothing left." : "Nothing planned.")
         let step = { (n: Int) in mode == .week ? Day.add(7 * n, to: place.anchor) : Day.month(n, from: place.anchor) }
-        let header = Header(title: title(days), count: nil, offline: entry.status == .offline) {
+        let narrow = mode == .month && family == .systemMedium
+        let slide = AnyTransition.push(from: place.back ? .leading : .trailing)
+        let header = Header(title: title(days), count: nil) {
+            if !narrow { RefreshButton(entry: entry, short: true) }
             if !current { arrow("arrow.uturn.backward", "Today", slot, "") }
             arrow("chevron.left", "Previous \(mode.rawValue)", slot, step(-1))
             arrow("chevron.right", "Next \(mode.rawValue)", slot, step(1))
@@ -197,19 +258,23 @@ struct CalendarView: View {
         if mode == .week {
             VStack(alignment: .leading, spacing: 4) {
                 header
-                HStack(spacing: 2) { ForEach(days, id: \.self) { cell($0, true, 15) } }.frame(height: 42)
+                HStack(spacing: 2) { ForEach(days, id: \.self) { cell($0, true, 15) } }.frame(height: 42).id(days[0]).transition(slide)
                 if family == .systemLarge { picked.padding(.top, 4) }
                 list
             }
         } else if family == .systemMedium {
             HStack(alignment: .top, spacing: 12) {
-                VStack(spacing: 1) { header; grid(days) { cell($0, false, 11) } }.frame(width: 168)
-                VStack(alignment: .leading, spacing: 2) { picked; list }
+                VStack(spacing: 1) { header; grid(days) { cell($0, false, 11) }.id(days[0]).transition(slide) }.frame(width: 168).clipped()
+                VStack(alignment: .leading, spacing: 2) {
+                    if entry.oldSince != nil { RefreshButton(entry: entry).frame(maxWidth: .infinity, alignment: .trailing) }
+                    picked
+                    list
+                }
             }
         } else {
             VStack(alignment: .leading, spacing: 4) {
                 header
-                grid(days) { cell($0, false, 14) }.frame(height: 190)
+                grid(days) { cell($0, false, 14) }.frame(height: 190).id(days[0]).transition(slide)
                 picked.padding(.top, 2)
                 list
             }
@@ -224,7 +289,7 @@ struct CalendarView: View {
 
     private func arrow(_ icon: String, _ label: String, _ slot: String, _ anchor: String) -> some View {
         Button(intent: ShowPeriod(slot: slot, anchor: anchor)) {
-            Image(systemName: icon).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.ink).frame(width: 26, height: 22).contentShape(.rect)
+            ArrowIcon(name: icon, width: mode == .month && family == .systemMedium ? 30 : 38)
         }.buttonStyle(.plain).accessibilityLabel(label)
     }
 

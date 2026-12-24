@@ -2,10 +2,16 @@ import Foundation
 
 enum APIError: LocalizedError {
     case signInNeeded(String)
+    /// May work later, for example when the server is busy.
     case failed(String)
+    /// Won't work however often it's tried.
+    case rejected(String)
+    case expired
 
     var errorDescription: String? {
-        switch self { case .signInNeeded(let m), .failed(let m): m }
+        switch self { case .signInNeeded(let m), .failed(let m), .rejected(let m): m
+        case .expired: "Your sign-in expired."
+        }
     }
 }
 
@@ -74,7 +80,8 @@ enum Supabase {
         return new
     }
 
-    private static func data(_ method: String, _ path: String, _ query: [String: String], body: Any? = nil, prefer: String? = nil) async throws -> Data {
+    /// Runs calls with a working sign-in. If it turns out to have expired, renews it once and runs them again.
+    private static func signedIn<T>(_ calls: (String) async throws -> T) async throws -> T {
         var session: Session
         switch Session.load() {
         case .found(let s): session = s
@@ -82,56 +89,69 @@ enum Supabase {
         case .unavailable: throw APIError.failed("Unlock your iPhone first.")
         }
         if session.expires < Date().addingTimeInterval(60) { session = try await renew(session) }
-        var (data, status) = try await send(method, path, query, body: body, token: session.access, prefer: prefer)
-        if status == 401 {
+        do { return try await calls(session.access) } catch APIError.expired {
             session = try await renew(session)
-            (data, status) = try await send(method, path, query, body: body, token: session.access, prefer: prefer)
+            return try await calls(session.access)
         }
-        guard (200..<300).contains(status) else { throw APIError.failed(message(data, status)) }
-        return data
     }
 
-    private static let fields = "id,title,due,priority,repeat,repeat_day,completed_at,created_at,labels(color)"
+    private static func data(_ token: String, _ method: String, _ query: [String: String], body: Any? = nil, prefer: String? = nil) async throws -> Data {
+        let (data, status) = try await send(method, "/rest/v1/tasks", query, body: body, token: token, prefer: prefer)
+        switch status {
+        case 200..<300: return data
+        case 401: throw APIError.expired
+        case 400..<500 where status != 408 && status != 429: throw APIError.rejected(message(data, status))
+        default: throw APIError.failed(message(data, status))
+        }
+    }
+
+    private static let fields = "id,title,due,priority,repeat,repeat_day,repeat_from,completed_at,created_at,labels(color)"
 
     /// Open tasks with a date, and the 200 most recently finished, like the planner.
     static func loadTasks() async throws -> Snapshot {
-        let open = try await data("GET", "/rest/v1/tasks", [
-            "select": fields, "completed_at": "is.null", "due": "not.is.null", "order": "due.asc,priority.desc,created_at.asc",
-        ])
-        let done = try await data("GET", "/rest/v1/tasks", [
-            "select": fields, "completed_at": "not.is.null", "order": "completed_at.desc", "limit": "200",
-        ])
-        let snapshot = Snapshot(open: try JSONDecoder().decode([TodoTask].self, from: open),
-                                done: try JSONDecoder().decode([TodoTask].self, from: done), savedAt: Date())
-        snapshot.save()
-        return snapshot
+        try await signedIn { token in
+            async let open = data(token, "GET", [
+                "select": fields, "completed_at": "is.null", "due": "not.is.null", "order": "due.asc,priority.desc,created_at.asc",
+            ])
+            async let done = data(token, "GET", [
+                "select": fields, "completed_at": "not.is.null", "order": "completed_at.desc", "limit": "200",
+            ])
+            return Snapshot(open: try JSONDecoder().decode([TodoTask].self, from: try await open),
+                            done: try JSONDecoder().decode([TodoTask].self, from: try await done), savedAt: Date())
+        }
     }
 
     /// Same steps as the planner: a repeating task gets its next date first, so a dropped connection can't end the repeat.
-    static func setDone(_ id: String, _ done: Bool) async throws {
-        let match = ["id": "eq.\(id)"]
-        let found = try await data("GET", "/rest/v1/tasks", match.merging(
-            ["select": "id,title,notes,label_id,due,priority,repeat,repeat_day,completed_at"]) { a, _ in a })
-        // Gone, or already changed on another device.
-        guard let row = (try JSONSerialization.jsonObject(with: found) as? [[String: Any]])?.first,
-              (row["completed_at"] is String) != done else { return }
+    /// Every step can be repeated, so a change that stopped halfway can be tried again.
+    static func setDone(_ change: Change) async throws {
+        try await signedIn { token in
+            let id = change.task
+            let match = ["id": "eq.\(id)"]
+            let found = try await data(token, "GET", match.merging(
+                ["select": "id,title,notes,label_id,due,priority,repeat,repeat_day,completed_at"]) { a, _ in a })
+            // Gone.
+            guard let row = (try JSONSerialization.jsonObject(with: found) as? [[String: Any]])?.first else { return }
+            let isDone = row["completed_at"] is String
 
-        if done {
-            let now = Timestamp.string(Date())
-            if let due = row["due"] as? String, let rule = row["repeat"] as? String,
-               let next = Day.next(after: due, repeats: rule, today: Day.from(Date()), anchor: row["repeat_day"] as? Int) {
-                var copy = row
-                copy["id"] = UUID().uuidString.lowercased()
-                copy["due"] = next
-                copy["repeat_from"] = id
-                copy["created_at"] = now
-                _ = try await data("POST", "/rest/v1/tasks", ["on_conflict": "repeat_from"], body: copy,
-                                   prefer: "resolution=ignore-duplicates,return=minimal")
+            if change.done {
+                // Already finished on another device.
+                if isDone { return }
+                let at = Timestamp.string(change.at)
+                if let due = row["due"] as? String, let rule = row["repeat"] as? String,
+                   let next = Day.next(after: due, repeats: rule, today: Day.from(change.at), anchor: row["repeat_day"] as? Int) {
+                    var copy = row
+                    copy["id"] = change.next
+                    copy["due"] = next
+                    copy["repeat_from"] = id
+                    copy["created_at"] = at
+                    _ = try await data(token, "POST", ["on_conflict": "repeat_from"], body: copy,
+                                       prefer: "resolution=ignore-duplicates,return=minimal")
+                }
+                _ = try await data(token, "PATCH", match, body: ["completed_at": at], prefer: "return=minimal")
+            } else {
+                if isDone { _ = try await data(token, "PATCH", match, body: ["completed_at": NSNull()], prefer: "return=minimal") }
+                _ = try await data(token, "DELETE", ["repeat_from": "eq.\(id)", "completed_at": "is.null"], prefer: "return=minimal")
             }
-            _ = try await data("PATCH", "/rest/v1/tasks", match, body: ["completed_at": now], prefer: "return=minimal")
-        } else {
-            _ = try await data("PATCH", "/rest/v1/tasks", match, body: ["completed_at": NSNull()], prefer: "return=minimal")
-            _ = try await data("DELETE", "/rest/v1/tasks", ["repeat_from": "eq.\(id)", "completed_at": "is.null"], prefer: "return=minimal")
         }
     }
 }

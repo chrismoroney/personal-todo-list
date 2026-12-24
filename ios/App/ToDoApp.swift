@@ -17,7 +17,7 @@ struct ToDoApp: App {
         WindowGroup {
             Group {
                 if signedIn {
-                    PlannerPage(page: page, session: pageSession, onSignOut: signOut).ignoresSafeArea(.container, edges: .bottom)
+                    PlannerPage(page: page, session: pageSession, onSignOut: signOut, onChange: refreshWidgets).ignoresSafeArea(.container, edges: .bottom)
                 } else {
                     SignInView { pageSession = $0; signedIn = true; refreshWidgets() }
                 }
@@ -39,13 +39,14 @@ struct ToDoApp: App {
     }
 
     private func refreshWidgets() {
-        Place.clearMoved()
+        Freshness.expire()
         WidgetCenter.shared.reloadAllTimelines()
     }
 
     private func signOut() {
         Session.delete()
         Snapshot.delete()
+        Change.deleteAll()
         pageSession = nil
         signedIn = false
         refreshWidgets()
