@@ -73,12 +73,39 @@ function daysIn(view, today) {
   return Array.from({ length: count }, (_, i) => addDays(start, i));
 }
 
-/** What's on each day: open tasks, then the later dates of repeating ones. */
+const isEvent = (task) => task.kind === "event";
+
+/** Events on the given days, in order. One that repeats does so on every date, checked off or not. */
+function eventsOn(tasks, days) {
+  const end = days[days.length - 1];
+  const found = [];
+  for (const task of tasks.filter(isEvent)) {
+    const anchor = task.repeat_day ?? toDate(task.due).getDate();
+    for (let day = task.due; day <= end; day = nextDue(day, task.repeat, day, anchor)) {
+      if (day >= days[0]) found.push({ ...task, due: day });
+      if (task.repeat === "none") break;
+    }
+  }
+  const key = (t) => `${t.due} ${t.start_time ?? ""}`;
+  return found.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
+}
+
+/** What the list shows: overdue to-dos, then each day's events and to-dos from today on. */
+function agenda(tasks, days, today) {
+  const ahead = eventsOn(tasks, days.filter((d) => d >= today));
+  const todos = tasks.filter((t) => !isEvent(t));
+  return [...todos.filter((t) => t.due < today),
+    ...days.filter((d) => d >= today).flatMap((d) => [...ahead, ...todos].filter((t) => t.due === d))];
+}
+
+/** What's on each day: events, open to-dos, then the later dates of repeating ones. */
 function byDay(tasks, days, today) {
   const map = new Map(days.map((d) => [d, []]));
   const end = days[days.length - 1];
-  for (const task of tasks) map.get(task.due)?.push({ task });
-  for (const task of tasks) {
+  for (const task of eventsOn(tasks, days)) map.get(task.due).push({ task });
+  const todos = tasks.filter((t) => !isEvent(t));
+  for (const task of todos) map.get(task.due)?.push({ task });
+  for (const task of todos) {
     if (task.repeat === "none") continue;
     const anchor = task.repeat_day ?? toDate(task.due).getDate();
     let next = nextDue(task.due, task.repeat, today, anchor);
@@ -123,7 +150,7 @@ async function loadTasks(view) {
   if (session.expires < Date.now() + 60_000) await renew();
 
   const days = daysIn(view, toDay(new Date()));
-  const path = "/rest/v1/tasks?select=id,title,due,start_time,repeat,repeat_day,labels(color)&completed_at=is.null"
+  const path = "/rest/v1/tasks?select=id,kind,title,due,start_time,repeat,repeat_day,labels(color)&completed_at=is.null"
     + `&due=lte.${days[days.length - 1]}&order=due.asc,start_time.asc,priority.desc,created_at.asc`;
   let result = await send(path, { token: session.access });
   if (result.status === 401) {
@@ -133,7 +160,8 @@ async function loadTasks(view) {
   if (result.status !== 200) throw new Error(result.json.message || `Couldn't load tasks (${result.status}).`);
   const data = { tasks: result.json, at: Date.now() };
   // Kept for when there's no connection.
-  write(SAVED + view, { ...data, tasks: data.tasks.slice(0, 300) });
+  const useful = data.tasks.filter((t) => !isEvent(t) || t.repeat !== "none" || t.due >= days[0]);
+  write(SAVED + view, { ...data, tasks: useful.slice(0, 300) });
   return data;
 }
 
@@ -164,7 +192,7 @@ function addLine(to, width, height) {
 }
 
 function addDot(to, task, size, { faded, color } = {}) {
-  const dot = to.addImage(SFSymbol.named("circle.fill").image);
+  const dot = to.addImage(SFSymbol.named(isEvent(task) ? "square.fill" : "circle.fill").image);
   dot.imageSize = new Size(size, size);
   dot.tintColor = color ?? (task.labels ? new Color(task.labels.color) : SOFT);
   if (faded) dot.imageOpacity = 0.5;
@@ -184,7 +212,7 @@ function addCell(row, day, items, today, { width, height, font, dots, letter }) 
     cell.cornerRadius = 5;
   }
   if (letter) addText(addLine(cell, width, font - 1), format(day, { weekday: "narrow" }), Font.systemFont(font - 3), isToday ? ON_BRAND : SOFT);
-  const late = day < today && items.length > 0;
+  const late = day < today && items.some(({ task }) => !isEvent(task));
   const date = addText(addLine(cell, width, font + 2), String(toDate(day).getDate()), isToday ? Font.boldSystemFont(font) : Font.systemFont(font),
     isToday ? ON_BRAND : late ? BAD : day < today ? SOFT : INK);
   date.minimumScaleFactor = 0.7;
@@ -229,7 +257,7 @@ function addList(to, tasks, today, room, view, showDay) {
   list.layoutVertically();
   list.spacing = 4;
   if (!tasks.length) {
-    addText(list, view === "day" ? "Nothing due today." : `Nothing left this ${view}.`, Font.systemFont(13), SOFT, 2);
+    addText(list, view === "day" ? "Nothing planned today." : `Nothing left this ${view}.`, Font.systemFont(13), SOFT, 2);
     return;
   }
   const shown = tasks.slice(0, tasks.length > room && room > 3 ? room - 1 : room);
@@ -261,7 +289,8 @@ function build(family, view, data, problem) {
   w.refreshAfterDate = new Date(Math.min(now.getTime() + REFRESH_MINUTES * 60_000, toDate(addDays(today, 1)).getTime()));
   const days = daysIn(view, today);
   // A saved copy can be from an earlier day.
-  const tasks = (data?.tasks ?? []).filter((t) => t.due <= days[days.length - 1]);
+  const loaded = (data?.tasks ?? []).filter((t) => t.due <= days[days.length - 1]);
+  const tasks = agenda(loaded, days, today);
 
   // Lock Screen: iOS picks the colors.
   if (family.startsWith("accessory")) {
@@ -269,7 +298,7 @@ function build(family, view, data, problem) {
     else if (family === "accessoryCircular") addText(w, String(tasks.length), Font.boldSystemFont(22)).centerAlignText();
     else {
       const when = view === "day" ? "today" : `this ${view}`;
-      addText(w, tasks.length ? `${tasks.length} to do ${when}` : `Clear ${when}`, Font.headline());
+      addText(w, tasks.length ? `${tasks.length} left ${when}` : `Clear ${when}`, Font.headline());
       if (family === "accessoryRectangular") for (const t of tasks.slice(0, 2)) addText(w, nameOf(t), Font.caption1());
     }
     return w;
@@ -297,7 +326,7 @@ function build(family, view, data, problem) {
 
   if (view === "day") addList(w, tasks, today, large || extraLarge ? 12 : 4, view, !small);
   else {
-    const items = byDay(tasks, days, today);
+    const items = byDay(loaded, days, today);
     if (view === "week") {
       addWeek(w, items, today, { width: 36, height: large || extraLarge ? 46 : 40, font: 15, dots: 3 });
       w.addSpacer(6);

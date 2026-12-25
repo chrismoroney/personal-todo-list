@@ -27,8 +27,12 @@ func link(_ query: String) -> URL { URL(string: "todo-planner://open?" + query)!
 struct Dot: View {
     var task: TodoTask
     var size: CGFloat
+    /// Replaces the label's color.
+    var color: Color?
+    /// Events are bars and to-dos are circles, like in the planner.
     var body: some View {
-        Circle().fill(task.labels.map { Color(hex: $0.color) } ?? .soft).frame(width: size, height: size)
+        RoundedRectangle(cornerRadius: task.isEvent ? size / 4 : size / 2)
+            .fill(color ?? task.labels.map { Color(hex: $0.color) } ?? .soft).frame(width: task.isEvent ? size * 1.8 : size, height: size)
     }
 }
 
@@ -49,19 +53,23 @@ struct TaskRow: View {
 
     var body: some View {
         let t = item.task
-        let late = !t.isDone && item.day < today
+        let past = t.isEvent && item.day < today
+        let late = !t.isEvent && !t.isDone && item.day < today
         HStack(spacing: 2) {
-            if item.later {
+            if t.isEvent {
+                RoundedRectangle(cornerRadius: 2).fill(t.labels.map { Color(hex: $0.color) } ?? .soft).opacity(past ? 0.5 : 1)
+                    .frame(width: 4, height: 16).padding(.leading, 6).frame(width: 24, alignment: .leading).accessibilityLabel("Event")
+            } else if item.later {
                 Image(systemName: "arrow.clockwise").font(.system(size: 11)).foregroundStyle(Color.soft)
                     .frame(width: 24, height: 22, alignment: .leading).accessibilityLabel("Coming repeat")
             } else {
                 Toggle(isOn: t.isDone, intent: SetDone(id: t.id, done: !t.isDone)) { Text("Done: \(t.title)") }
                     .toggleStyle(CheckStyle(color: t.labels.map { Color(hex: $0.color) } ?? .soft))
             }
-            Link(destination: link("day=\(t.due ?? today)&task=\(t.id)")) {
+            Link(destination: link("day=\(t.isEvent ? item.day : t.due ?? today)&task=\(t.id)")) {
                 HStack(spacing: 4) {
                     Text(t.title).font(.system(size: 13)).strikethrough(t.isDone).italic(item.later)
-                        .foregroundStyle(late ? Color.late : t.isDone || item.later ? .soft : .ink)
+                        .foregroundStyle(late ? Color.late : t.isDone || item.later || past ? .soft : .ink)
                     Spacer(minLength: 0)
                     if unsaved {
                         Image(systemName: "icloud.slash").font(.system(size: 11)).foregroundStyle(Color.soft).accessibilityLabel("Not saved yet")
@@ -164,7 +172,7 @@ struct Header<Buttons: View>: View {
         HStack(spacing: 6) {
             Text(title).foregroundStyle(Color.brand).widgetAccentable().minimumScaleFactor(0.7)
             Spacer(minLength: 0)
-            if let count { Text("\(count)").foregroundStyle(Color.ink).accessibilityLabel("\(count) to do") }
+            if let count { Text("\(count)").foregroundStyle(Color.ink).accessibilityLabel("\(count) left") }
             buttons
         }.font(.system(size: 15, weight: .bold)).lineLimit(1).frame(height: 22)
     }
@@ -181,7 +189,7 @@ struct DayView: View {
             Header(title: "Today", count: items.filter { !$0.task.isDone }.count) {
                 RefreshButton(entry: entry, short: family == .systemSmall)
             }
-            TaskList(items: items, entry: entry, slot: "day.\(family)", showDay: family != .systemSmall, empty: "Nothing due today.")
+            TaskList(items: items, entry: entry, slot: "day.\(family)", showDay: family != .systemSmall, empty: "Nothing planned today.")
         }
     }
 }
@@ -199,7 +207,7 @@ struct DayCell: View {
     var body: some View {
         let isToday = day == today
         let filled = isToday && mode == .fullColor
-        let late = day < today && items.contains { !$0.task.isDone }
+        let late = day < today && items.contains { !$0.task.isEvent && !$0.task.isDone }
         Button(intent: SelectDay(slot: slot, day: day)) {
             VStack(spacing: 1) {
                 if letter { Text(words(day, .dateTime.weekday(.narrow))).font(.system(size: 11)).foregroundStyle(filled ? Color.onBrand : .soft) }
@@ -207,7 +215,7 @@ struct DayCell: View {
                     .foregroundStyle(filled ? Color.onBrand : late ? .late : day < today ? .soft : .ink)
                 HStack(spacing: 1.5) {
                     ForEach(items.prefix(3)) { item in
-                        if filled { Circle().fill(Color.onBrand).frame(width: 3.5, height: 3.5) }
+                        if filled { Dot(task: item.task, size: 3.5, color: .onBrand) }
                         else { Dot(task: item.task, size: 3.5).opacity(item.later || item.task.isDone ? 0.5 : 1) }
                     }
                 }.frame(height: 4)
@@ -219,7 +227,7 @@ struct DayCell: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(words(day, .dateTime.weekday(.wide).month(.wide).day())), \(items.count) tasks")
+        .accessibilityLabel("\(words(day, .dateTime.weekday(.wide).month(.wide).day())), \(items.count) planned")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

@@ -1,10 +1,28 @@
 import { friendlyTime, toDate } from "@/lib/dates";
 import type { Label, Task } from "@/lib/types";
 
-/** A task on a day. `later` marks a coming repeat, which isn't a saved task yet. */
+/** An event or to-do on a day. `later` marks a to-do's coming repeat, which isn't saved yet. */
 export type Item = { task: Task; later: boolean };
 
 const MONTH_LIMIT = 3;
+
+export const isEvent = (t: Task) => t.kind === "event";
+
+/** "2 events, 1 to-do" */
+export function tally(items: Item[]) {
+  const events = items.filter((i) => isEvent(i.task)).length;
+  const todos = items.length - events;
+  return [events && `${events} ${events === 1 ? "event" : "events"}`, todos && `${todos} ${todos === 1 ? "to-do" : "to-dos"}`].filter(Boolean).join(", ") || "nothing planned";
+}
+
+/** Up to four marks: bars for events, circles for to-dos. */
+export function Dots({ items, color }: { items: Item[]; color: (t: Task) => string | undefined }) {
+  return (
+    <span className="dots" aria-hidden="true">
+      {items.slice(0, 4).map(({ task: t }) => <i key={t.id} className={isEvent(t) ? "ev" : undefined} style={{ background: color(t), opacity: t.completed_at ? 0.35 : 1 }} />)}
+    </span>
+  );
+}
 
 /** Whole weeks laid out as a grid. Phones get a list for a week and dots for a month. */
 export function Calendar({ mode, days, month, today, items, labelOf, onDay, onEdit, onToggle }: {
@@ -28,16 +46,19 @@ export function Calendar({ mode, days, month, today, items, labelOf, onDay, onEd
         return (
           <section key={d} className={mode === "month" && !d.startsWith(month) ? "cell outside" : "cell"}>
             <button className="date" aria-current={d === today ? "date" : undefined} onClick={() => onDay(d)}
-              aria-label={`${full}, ${all.length} ${all.length === 1 ? "task" : "tasks"}`}>
+              aria-label={`${full}, ${tally(all)}`}>
               {mode === "week" && <span>{toDate(d).toLocaleDateString(undefined, { weekday: "short" })}</span>}
               <b>{toDate(d).getDate()}</b>
             </button>
-            {mode === "month" && (
-              <span className="dots" aria-hidden="true">{all.slice(0, 4).map(({ task: t }) => <i key={t.id} style={{ background: color(t), opacity: t.completed_at ? 0.35 : 1 }} />)}</span>
-            )}
+            {mode === "month" && <Dots items={all} color={color} />}
             <ul>
               {some.map(({ task: t, later }) => {
                 const name = t.start_time ? `${friendlyTime(t.start_time)} ${t.title}` : t.title;
+                if (isEvent(t)) return (
+                  <li key={t.id} className={d < today ? "event past" : "event"} style={{ "--c": color(t) } as React.CSSProperties}>
+                    <button className="item" title={name} onClick={() => onEdit(t)}><span>{name}</span><span className="sr">, event</span></button>
+                  </li>
+                );
                 const late = !later && !t.completed_at && d < today;
                 const state = later ? "later" : t.completed_at ? "isdone" : late ? "late" : undefined;
                 return (

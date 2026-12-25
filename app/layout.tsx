@@ -4,7 +4,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "To-do planner",
-  description: "A personal to-do planner with labels, due dates and repeating tasks.",
+  description: "A personal calendar and to-do list with labels, due dates and repeats.",
   robots: { index: false, follow: false },
   appleWebApp: { capable: true, title: "To-do" },
 };

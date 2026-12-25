@@ -1,6 +1,6 @@
-# Personal to-do list
+# Personal calendar and to-do list
 
-A to-do planner for phone and computer, with labels, due dates, priorities, repeating tasks and search. It's a Next.js app that stores its data in Supabase and can be hosted on Vercel.
+A planner for phone and computer that keeps events and to-dos, with labels, dates, priorities, repeats and search. It's a Next.js app that stores its data in Supabase and can be hosted on Vercel.
 
 ## Try it now
 
@@ -31,6 +31,8 @@ Git ignores `.env.local`. Use only the publishable key: a secret or `service_rol
 
 If your database is from before tasks had times, run [`supabase/add-times.sql`](supabase/add-times.sql) once in the SQL Editor before you put the new version online.
 
+If it's from before events and to-dos were separate, run [`supabase/add-events.sql`](supabase/add-events.sql) once, also before you put the new version online. Appointments that the email check added become events. If you use the email check, then run all of [`supabase/email-appointments.sql`](supabase/email-appointments.sql) again, which keeps your keys. Update the Scriptable widget or iPhone app too, or they'll show past events as overdue.
+
 ## Put it online
 
 1. Push this repo to GitHub.
@@ -60,6 +62,14 @@ With a free Apple account the app stops opening after 7 days. Press Run again to
 
 If you fork this, change `io.github.chrismoroney.todo` to your own identifier throughout the `ios` folder.
 
+## Events and to-dos
+
+An **event** is something that happens, such as an appointment. It has a date, usually a time, and no checkbox. When it's over it moves into the past by itself and is never overdue. A repeating event shows on all of its dates, and editing or deleting it changes all of them.
+
+A **to-do** is something you finish. It stays, and turns overdue, until you check it off.
+
+Pick one when you add something, or switch it later in the edit window. Events show as bars and to-dos as circles, and events come first on each day. The **Events** and **To-dos** buttons show only one kind.
+
 ## Quick add
 
 Type everything on one line, such as `Call the dentist #personal @fri @3pm !high`.
@@ -70,20 +80,21 @@ Type everything on one line, such as `Call the dentist #personal @fri @3pm !high
 | `@today` `@tomorrow` `@fri` `@12/30` | A due date. `12/30` is month, then day |
 | `@3pm` `@15:30` `@3pm-4:30pm` | A time, or a start and end. Without a date, it's today unless the view you're in sets one |
 | `!low` `!med` `!high` | A priority |
+| `!event` | An event instead of a to-do |
 
 When you finish a repeating task, the next one is created. If you missed a few, it skips ahead to the next date after today.
 
 ## Week and month
 
-**Week** and **Month** show every task on its due date: overdue ones in red, finished ones crossed out, and later dates of a repeating task in italics. Tasks with no date are listed underneath. Check a task off right in the grid, use the arrows to move around, and select a date to open that day. In the month view on a phone, tap a day to see its tasks and check them off.
+**Week** and **Month** show events as colored blocks and every to-do on its due date: overdue ones in red, finished ones crossed out, and later dates of a repeating task in italics. To-dos with no date are listed underneath. Check a task off right in the grid, use the arrows to move around, and select a date to open that day. In the month view on a phone, tap a day to see its tasks and check them off.
 
 ## Appointments from email
 
-A scheduled Claude task can read your Gmail a few times a day and add appointments to the list. New ones have "Needs review" in their notes. If an email moves an appointment that the check added, the task moves too. It never changes tasks you typed, or ones you've edited since, and it doesn't bring back ones you deleted.
+A scheduled Claude task can read your Gmail a few times a day and add appointments as events. New ones have "Needs review" in their notes. If an email moves an appointment that the check added, the event moves too. It never changes anything you typed, or ones you've edited since, and it doesn't bring back ones you deleted.
 
-The task gets a key that can only list upcoming tasks (title, date and time) and add or move its own, up to 25 new ones a day. The database keeps only a fingerprint of the key.
+The task gets a key that can only list what's coming up (title, date and time) and add or move its own, up to 25 new ones a day. The database keeps only a fingerprint of the key.
 
-1. Run all of [`supabase/email-appointments.sql`](supabase/email-appointments.sql) once in the Supabase SQL Editor.
+1. Run all of [`supabase/email-appointments.sql`](supabase/email-appointments.sql) in the Supabase SQL Editor.
 2. On your Mac, run `email-check/new-key.sh`. It copies a new key and prints its fingerprint. Then run this in the SQL Editor with the fingerprint and your login email:
 
    ```sql

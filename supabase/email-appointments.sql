@@ -1,21 +1,21 @@
 -- Lets the email check add appointments without giving it access to the database.
--- Run this once in the Supabase SQL Editor. See "Appointments from email" in the README.
+-- Run this in the Supabase SQL Editor. Running it again updates it and keeps your keys. See "Appointments from email" in the README.
 --
--- The check holds a key that can only do two things: list upcoming tasks (title, date and time),
--- and add or move tasks that it added itself. It can't read notes, delete, or change your own tasks.
+-- The check holds a key that can only do two things: list what's coming up (title, date and time),
+-- and add or move events that it added itself. It can't read notes, delete, or change your own tasks.
 begin;
 
 -- Not in the public schema, so the API can't reach these tables.
 create schema if not exists private;
 revoke all on schema private from public, anon, authenticated;
 
-create table private.import_keys (
+create table if not exists private.import_keys (
   key_hash text primary key check (key_hash ~ '^[0-9a-f]{64}$'), -- SHA-256, so the key itself isn't stored
   user_id uuid not null references auth.users (id) on delete cascade,
   created_at timestamptz not null default now()
 );
 
-create table private.imports (
+create table if not exists private.imports (
   user_id uuid not null references auth.users (id) on delete cascade,
   source text not null check (char_length(source) between 3 and 200),
   -- Empty once the task is deleted. The row stays, so a deleted appointment isn't added again.
@@ -29,10 +29,10 @@ create table private.imports (
   created_at timestamptz not null default now(),
   primary key (user_id, source)
 );
-create index imports_task on private.imports (task_id);
+create index if not exists imports_task on private.imports (task_id);
 
 -- Whose key came with this request, in its X-Import-Key header.
-create function private.import_user() returns uuid
+create or replace function private.import_user() returns uuid
 language plpgsql stable security definer set search_path = '' as $$
 declare found_user uuid;
 begin
@@ -42,18 +42,26 @@ begin
   return found_user;
 end $$;
 
-/* Open tasks from today on, so the check can tell what's already there. */
-create function public.import_list()
+-- Events and open to-dos from today on, so the check can tell what's already there.
+create or replace function public.import_list()
 returns table (id uuid, title text, due date, start_time text, end_time text, source text)
 language plpgsql stable security definer set search_path = '' as $$
 declare owner uuid := private.import_user();
 begin
   return query
-    select t.id, t.title, t.due, t.start_time, t.end_time, i.source
+    select t.id, t.title, d.day, t.start_time, t.end_time, i.source
     from public.tasks t
     left join private.imports i on i.task_id = t.id and i.user_id = owner
-    where t.user_id = owner and t.completed_at is null and t.due >= current_date - 1
-    order by t.due, t.start_time;
+    -- A repeating event keeps its first date, so work out the next one.
+    cross join lateral (select case when t.kind = 'task' or t.repeat = 'none' or t.due >= current_date - 1 then t.due else (
+      select min(n.day) from (
+        select (t.due + k * case t.repeat when 'weekly' then interval '7 days' when 'monthly' then interval '1 month'
+          when 'yearly' then interval '1 year' else interval '1 day' end)::date as day
+        from generate_series(1, current_date - t.due + 3) k
+      ) n where n.day >= current_date and (t.repeat <> 'weekdays' or extract(isodow from n.day) < 6)
+    ) end as day) d
+    where t.user_id = owner and t.completed_at is null and d.day >= current_date - 1
+    order by d.day, t.start_time;
 end $$;
 
 /*
@@ -62,7 +70,7 @@ end $$;
   version differs from the email, so it was left alone).
   Pass existing_task when the person already has it. That only remembers the match.
 */
-create function public.import_appointment(
+create or replace function public.import_appointment(
   source text, title text, due date,
   start_time text default null, end_time text default null,
   notes text default '', label text default null, existing_task uuid default null
@@ -126,8 +134,8 @@ begin
     raise exception 'Daily limit of 25 new appointments reached' using errcode = '54000';
   end if;
 
-  insert into public.tasks (user_id, title, notes, label_id, due, start_time, end_time)
-    values (owner, left(btrim(title), 200),
+  insert into public.tasks (user_id, kind, title, notes, label_id, due, start_time, end_time)
+    values (owner, 'event', left(btrim(title), 200),
       left(E'Needs review: added from your email.\n' || coalesce(notes, ''), 2000),
       (select l.id from public.labels l where l.user_id = owner and lower(l.name) = lower(label)),
       due, start_time, end_time)

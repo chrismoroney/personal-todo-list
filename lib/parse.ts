@@ -1,7 +1,7 @@
 import { addDays, isRealDay, toDate } from "./dates.ts";
-import type { Label } from "./types.ts";
+import type { Kind, Label } from "./types.ts";
 
-export type Parsed = { title: string; label_id?: string; due?: string; start_time?: string; end_time?: string; priority?: number };
+export type Parsed = { title: string; kind?: Kind; label_id?: string; due?: string; start_time?: string; end_time?: string; priority?: number };
 
 const PRIORITY: Record<string, number> = { low: 1, "1": 1, medium: 2, med: 2, "2": 2, high: 3, "3": 3 };
 const WEEK = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
@@ -63,6 +63,7 @@ export function parseQuickAdd(text: string, labels: Label[], today: string): Par
       const time = parseTime(rest);
       if (time) { out.start_time = time.start_time; out.end_time = time.end_time; continue; }
     }
+    if (word.toLowerCase() === "!event") { out.kind = "event"; continue; }
     if (word[0] === "!" && Object.hasOwn(PRIORITY, rest)) { out.priority = PRIORITY[rest]; continue; }
     kept.push(word);
   }

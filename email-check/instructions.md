@@ -1,6 +1,6 @@
 # Email check
 
-Find real appointments in the person's recent Gmail and put them in their to-do list. Nobody is watching this run, so finish without asking questions.
+Find real appointments in the person's recent Gmail and put them in their planner as events. Nobody is watching this run, so finish without asking questions.
 
 ## Limits
 
@@ -12,7 +12,7 @@ Find real appointments in the person's recent Gmail and put them in their to-do 
 
 ## Steps
 
-1. Run `email-check/list.sh show` to get the open tasks from today on. If it fails, report the error and stop.
+1. Run `email-check/list.sh show` to get the events and open to-dos from today on. A repeating event shows its next date. If it fails, report the error and stop.
 2. Search Gmail three times, reading every page of results:
    - `newer_than:2d -in:sent -category:promotions -category:social` for all ordinary mail. Go through every sender and subject, including mail from real people about plans that were agreed.
    - `newer_than:2d category:promotions (appointment OR reservation OR booking OR tickets OR itinerary OR rescheduled OR cancelled)` for bookings filed as promotions.

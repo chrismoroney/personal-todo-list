@@ -19,7 +19,7 @@ export interface Store {
   remove(table: "tasks" | "labels", id: string): Promise<void>;
 }
 
-const TASK = "id,title,notes,label_id,due,start_time,end_time,priority,repeat,repeat_day,repeat_from,completed_at,created_at";
+const TASK = "id,kind,title,notes,label_id,due,start_time,end_time,priority,repeat,repeat_day,repeat_from,completed_at,created_at";
 
 function check(error: { message: string } | null) {
   if (error) throw new Error(error.message);

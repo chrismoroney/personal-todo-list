@@ -1,28 +1,29 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { addDays, comingRepeats, friendlyDay, friendlyTime, isRealDay, monthWeeks, nextDue, shiftMonth, toDate, toDay, weekOf } from "@/lib/dates";
+import { addDays, comingRepeats, eventDays, friendlyDay, friendlyTime, isRealDay, monthWeeks, nextDue, nextEventDay, shiftMonth, toDate, toDay, weekOf } from "@/lib/dates";
 import { parseQuickAdd } from "@/lib/parse";
 import { supabase, type Store } from "@/lib/store";
-import type { Label, Task } from "@/lib/types";
+import type { Kind, Label, Task } from "@/lib/types";
 import { usePlanner } from "@/lib/usePlanner";
-import { Calendar, type Item } from "./Calendar";
+import { Calendar, Dots, isEvent, tally, type Item } from "./Calendar";
 import { EditLabels, EditTask } from "./Dialogs";
-import { Fields, PRIORITIES, REPEATS, type Details } from "./Fields";
+import { Fields, KindSwitch, PRIORITIES, REPEATS, type Details } from "./Fields";
 
 type View = "today" | "week" | "month" | "upcoming" | "all" | "done" | "day";
 type Group = { title: string; tasks: Task[]; late?: boolean; later?: boolean };
 type Toast = { text: string; undo?: () => void };
 
-/** The current local date, kept right when the page stays open past midnight. */
-function useToday() {
-  const [today, setToday] = useState(() => toDay(new Date()));
+/** The current local date and time (HH:MM), kept right while the page stays open. */
+function useNow() {
+  const read = () => { const d = new Date(); return `${toDay(d)} ${d.toTimeString().slice(0, 5)}`; };
+  const [now, setNow] = useState(read);
   useEffect(() => {
-    const tick = () => setToday(toDay(new Date()));
+    const tick = () => setNow(read());
     const timer = setInterval(tick, 30_000);
     document.addEventListener("visibilitychange", tick);
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", tick); };
   }, []);
-  return today;
+  return now.split(" ");
 }
 
 /** The iPhone widget links to ?view=week, ?view=month, or ?day=2026-12-31 with an optional &task=id. */
@@ -38,6 +39,10 @@ function readLink(today: string): { view: View; day: string; task: string | null
 const byUrgency = (a: Task, b: Task) =>
   (a.due ?? "9999").localeCompare(b.due ?? "9999") || (a.start_time ?? "99").localeCompare(b.start_time ?? "99") || b.priority - a.priority || a.created_at.localeCompare(b.created_at);
 
+/** All-day events first, then by start time. */
+const byTime = (a: Task, b: Task) => (a.start_time ?? "").localeCompare(b.start_time ?? "") || a.created_at.localeCompare(b.created_at);
+const byDay = (a: Task, b: Task) => a.due!.localeCompare(b.due!) || Number(isEvent(b)) - Number(isEvent(a)) || (isEvent(a) ? byTime(a, b) : 0);
+
 /** A repeat needs a date to count from, and monthly and yearly ones remember their day of the month. */
 function schedule(due: string | null, repeat: Task["repeat"], today: string) {
   const day = repeat === "none" ? due : due ?? today;
@@ -52,11 +57,12 @@ function timing(due: string | null, start: string | null, end: string | null, to
 
 export function Planner({ store, email, demo }: { store: Store; email?: string; demo: boolean }) {
   const { data, error, setError, change, reload } = usePlanner(store);
-  const today = useToday();
+  const [today, time] = useNow();
   const [link] = useState(() => readLink(today));
   const [view, setView] = useState<View>(link.view);
   const [day, setDay] = useState(link.day);
   const [filter, setFilter] = useState<string | null>(null);
+  const [only, setOnly] = useState<Kind | null>(null);
   const [search, setSearch] = useState("");
   const [text, setText] = useState("");
   const [picked, setPicked] = useState<Partial<Details>>({});
@@ -97,9 +103,11 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
   const calendar = view === "week" || view === "month";
 
   // What quick add will use unless the person picks something else.
+  const kind = picked.kind ?? only ?? "task";
   const defaults: Details = {
+    kind,
     label_id: filter,
-    due: view === "today" ? today : view === "day" ? day : calendar ? (day < today ? today : day) : view === "upcoming" ? addDays(today, 1) : null,
+    due: view === "today" ? today : view === "day" ? day : calendar ? (day < today ? today : day) : view === "upcoming" ? addDays(today, 1) : kind === "event" ? today : null,
     start_time: null,
     end_time: null,
     priority: 0,
@@ -119,15 +127,16 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
     const { title, ...typed } = parseQuickAdd(text, labels, today);
     if (!title) return addBox.current?.focus();
     const v = { ...defaults, ...picked, ...typed };
-    const when = timing(v.due, v.start_time, v.end_time ?? null, today);
+    const event = v.kind === "event";
+    const when = timing(v.due ?? (event ? today : null), v.start_time, v.end_time ?? null, today);
     const task: Task = {
-      id: crypto.randomUUID(), title: title.slice(0, 500), notes: "", label_id: v.label_id, priority: v.priority,
+      id: crypto.randomUUID(), kind: v.kind, title: title.slice(0, 500), notes: "", label_id: v.label_id, priority: event ? 0 : v.priority,
       ...when, ...schedule(when.due, v.repeat, today), repeat_from: null, completed_at: null, created_at: new Date().toISOString(),
     };
     putTask(task);
     setText("");
     setPicked({});
-    setToast({ text: `Added for ${task.due ? friendlyDay(task.due, today).replace(/^To/, "to") : "any time"}${task.start_time ? `, ${friendlyTime(task.start_time, task.end_time)}` : ""}`, undo: () => dropTask(task.id) });
+    setToast({ text: `${event ? "Event" : "To-do"} added for ${task.due ? friendlyDay(task.due, today).replace(/^To/, "to") : "any time"}${task.start_time ? `, ${friendlyTime(task.start_time, task.end_time)}` : ""}`, undo: () => dropTask(task.id) });
     addBox.current?.focus();
   }
 
@@ -157,28 +166,38 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
   function remove(t: Task) {
     dropTask(t.id);
     setEditing(null);
-    setToast({ text: "Task deleted", undo: () => putTask(t) });
+    setToast({ text: isEvent(t) ? "Event deleted" : "To-do deleted", undo: () => putTask(t) });
   }
 
   // ---- What's on screen ----
   const q = search.trim().toLowerCase();
-  const inLabel = (t: Task) => !filter || t.label_id === filter;
-  const shown = open.filter(inLabel);
-  const finished = tasks.filter((t) => t.completed_at && inLabel(t)).sort((a, b) => b.completed_at!.localeCompare(a.completed_at!));
+  const wanted = (t: Task) => (!filter || t.label_id === filter) && (!only || (only === "event") === isEvent(t));
+  const todos = open.filter((t) => wanted(t) && !isEvent(t));
+  const events = open.filter((t) => wanted(t) && isEvent(t) && t.due);
+  /** Each event on its next day from a date on. Ones that are over drop out. */
+  const eventsFrom = (from: string) => events.flatMap((t) => {
+    const due = nextEventDay(t.due!, t.repeat, t.repeat_day, from);
+    return due ? [{ ...t, due }] : [];
+  }).sort(byDay);
+  const ahead = eventsFrom(today);
+  const eventsToday = ahead.filter((t) => t.due === today);
+  const finished = tasks.filter((t) => t.completed_at && wanted(t)).sort((a, b) => b.completed_at!.localeCompare(a.completed_at!));
 
-  /** Everything on each day in a range: open tasks, then coming repeats, then finished ones. */
+  /** Everything on each day in a range: events, open to-dos, their coming repeats, then finished ones. */
   function itemsBetween(from: string, to: string) {
     const items = new Map<string, Item[]>();
     const put = (d: string, task: Task, later = false) => {
       if (d >= from && d <= to) items.set(d, [...(items.get(d) ?? []), { task, later }]);
     };
-    for (const t of shown) if (t.due) put(t.due, t);
-    for (const t of shown) if (t.due) for (const d of comingRepeats(t.due, t.repeat, today, t.repeat_day, from, to)) put(d, t, true);
+    for (const t of [...events].sort(byTime)) for (const d of eventDays(t.due!, t.repeat, t.repeat_day, from, to)) put(d, { ...t, due: d });
+    for (const t of todos) if (t.due) put(t.due, t);
+    for (const t of todos) if (t.due) for (const d of comingRepeats(t.due, t.repeat, today, t.repeat_day, from, to)) put(d, t, true);
     for (const t of finished) if (t.due) put(t.due, t);
     return items;
   }
 
   const days = view === "week" ? weekOf(day) : view === "month" ? monthWeeks(day) : [];
+  const later = [...eventsFrom(addDays(today, 1)), ...todos.filter((t) => t.due && t.due > today)].sort(byDay);
   let heading: string;
   let groups: Group[];
   let empty: string;
@@ -186,21 +205,29 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
   if (q) {
     const hit = (t: Task) => `${t.title}\n${t.notes}`.toLowerCase().includes(q);
     heading = "Search results";
-    groups = [{ title: "Open", tasks: shown.filter(hit) }, { title: "Done", tasks: finished.filter(hit) }];
+    const past = events.filter((t) => !ahead.some((a) => a.id === t.id)).reverse();
+    groups = [
+      { title: "Events", tasks: ahead.filter(hit) },
+      { title: "To-dos", tasks: todos.filter(hit) },
+      { title: "Past events", tasks: past.filter(hit) },
+      { title: "Done", tasks: finished.filter(hit) },
+    ];
     empty = "Nothing matches that search.";
   } else if (view === "today") {
     heading = "Today";
     groups = [
-      { title: "Overdue", late: true, tasks: shown.filter((t) => t.due && t.due < today) },
-      { title: "Due today", tasks: shown.filter((t) => t.due === today) },
+      { title: "Events", tasks: eventsToday },
+      { title: "Overdue", late: true, tasks: todos.filter((t) => t.due && t.due < today) },
+      { title: "To-dos", tasks: todos.filter((t) => t.due === today) },
     ];
-    empty = "Nothing due today. Add something above, or check what's coming up.";
+    empty = "Nothing planned today. Add something above, or check what's coming up.";
   } else if (view === "day") {
     heading = friendlyDay(day, today);
     const items = itemsBetween(day, day).get(day) ?? [];
     const pick = (f: (i: Item) => boolean) => items.filter(f).map((i) => i.task);
     groups = [
-      { title: "", tasks: pick((i) => !i.later && !i.task.completed_at) },
+      { title: "Events", tasks: pick((i) => isEvent(i.task)) },
+      { title: "To-dos", tasks: pick((i) => !isEvent(i.task) && !i.later && !i.task.completed_at) },
       { title: "Coming repeats", later: true, tasks: pick((i) => i.later) },
       { title: "Done", tasks: pick((i) => !!i.task.completed_at) },
     ];
@@ -209,34 +236,34 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
     heading = view === "month"
       ? toDate(day).toLocaleDateString(undefined, { month: "long", year: "numeric" })
       : new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" }).formatRange(toDate(days[0]), toDate(days[6]));
-    groups = [{ title: "No date", tasks: shown.filter((t) => !t.due) }];
+    groups = [{ title: "No date", tasks: todos.filter((t) => !t.due) }];
     empty = "";
   } else if (view === "upcoming") {
-    const later = shown.filter((t) => t.due && t.due > today);
     heading = "Upcoming";
     groups = [...new Set(later.map((t) => t.due!))].map((d) => ({ title: friendlyDay(d, today), tasks: later.filter((t) => t.due === d) }));
     empty = "Nothing scheduled after today.";
   } else if (view === "all") {
-    heading = "All open tasks";
+    heading = "Everything ahead";
     groups = [
-      ...labels.map((l) => ({ title: l.name, tasks: shown.filter((t) => t.label_id === l.id) })),
-      { title: "No label", tasks: shown.filter((t) => !t.label_id || !labelOf.has(t.label_id)) },
+      { title: "Events", tasks: ahead },
+      ...labels.map((l) => ({ title: l.name, tasks: todos.filter((t) => t.label_id === l.id) })),
+      { title: "No label", tasks: todos.filter((t) => !t.label_id || !labelOf.has(t.label_id)) },
     ];
-    empty = "No open tasks.";
+    empty = only === "event" ? "No events ahead." : "Nothing ahead.";
   } else {
     heading = "Done";
     const days = [...new Set(finished.map((t) => toDay(new Date(t.completed_at!))))];
     groups = days.map((d) => ({ title: friendlyDay(d, today), tasks: finished.filter((t) => toDay(new Date(t.completed_at!)) === d) }));
-    empty = "Tasks you finish will show up here.";
+    empty = "To-dos you finish will show up here.";
   }
   groups = groups.filter((g) => g.tasks.length);
 
   const tabs: [View, string, number?][] = [
-    ["today", "Today", shown.filter((t) => t.due && t.due <= today).length],
+    ["today", "Today", eventsToday.length + todos.filter((t) => t.due && t.due <= today).length],
     ["week", "Week"],
     ["month", "Month"],
-    ["upcoming", "Upcoming", shown.filter((t) => t.due && t.due > today).length],
-    ["all", "All", shown.length],
+    ["upcoming", "Upcoming", later.length],
+    ["all", "All", ahead.length + todos.length],
     ["done", "Done"],
   ];
   const go = (v: View, d = today) => { setView(v); setDay(d); setSearch(""); setPicked({}); };
@@ -247,6 +274,7 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
     go(view, now ? today : to);
   }
   const week = Array.from({ length: 7 }, (_, i) => addDays(today, i));
+  const weekItems = itemsBetween(week[0], week[6]);
   const edited = tasks.find((t) => t.id === editing);
 
   if (!data) {
@@ -268,14 +296,14 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
           </div>
           <div className="week">
             {week.map((d) => {
-              const due = shown.filter((t) => t.due === d);
+              const items = (weekItems.get(d) ?? []).filter((i) => !i.later && !i.task.completed_at);
               const on = !q && (view === "day" ? day === d : view === "today" && d === today);
               return (
                 <button key={d} aria-pressed={on} onClick={() => (d === today ? go("today") : go("day", d))}
-                  aria-label={`${toDate(d).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}, ${due.length} due`}>
+                  aria-label={`${toDate(d).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}, ${tally(items)}`}>
                   <span>{toDate(d).toLocaleDateString(undefined, { weekday: "short" })}</span>
                   <b>{toDate(d).getDate()}</b>
-                  <span className="dots">{due.slice(0, 4).map((t) => <i key={t.id} style={{ background: labelOf.get(t.label_id ?? "")?.color }} />)}</span>
+                  <Dots items={items} color={(t) => labelOf.get(t.label_id ?? "")?.color} />
                 </button>
               );
             })}
@@ -284,16 +312,17 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
       </header>
 
       <main className="wrap">
-        {demo && <p className="demo">Demo mode: tasks are saved only in this browser. Follow the README to connect your database.</p>}
+        {demo && <p className="demo">Demo mode: events and to-dos are saved only in this browser. Follow the README to connect your database.</p>}
 
         <form className="add" ref={addForm} data-open={adding || !!text} onFocus={() => setAdding(true)} onSubmit={add}>
           <div className="addrow">
-            <input id="add-title" ref={addBox} aria-label="New task" placeholder="Add a task" autoComplete="off" maxLength={600}
+            <input id="add-title" ref={addBox} aria-label={kind === "event" ? "New event" : "New to-do"} placeholder={kind === "event" ? "Add an event" : "Add a to-do"} autoComplete="off" maxLength={600}
               value={text} onChange={(e) => setText(e.target.value)} />
             <button className="primary">Add</button>
           </div>
+          <KindSwitch id="add" value={kind} onChange={(kind) => setPicked((p) => ({ ...p, kind }))} />
           <Fields id="add" value={{ ...defaults, ...picked }} labels={labels} onChange={(v) => setPicked((p) => ({ ...p, ...v }))} />
-          <p className="hint">Or type it all at once: Call the dentist #personal @fri @3pm !high</p>
+          <p className="hint">Or type it all at once: {kind === "event" ? "Dentist #personal @fri @3pm-4pm !event" : "Call the dentist #personal @fri @3pm !high"}</p>
         </form>
 
         <div className="bar">
@@ -303,10 +332,13 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
               <button key={v} aria-current={!q && view === v ? "page" : undefined} onClick={() => go(v, v === "week" || v === "month" ? day : today)}>{name}{n ? <small>{n}</small> : null}</button>
             ))}
           </nav>
-          <input id="search" type="search" aria-label="Search tasks" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <input id="search" type="search" aria-label="Search events and to-dos" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
 
-        <div className="chips" role="group" aria-label="Filter by label">
+        <div className="chips" role="group" aria-label="Filter">
+          <button aria-pressed={only === "event"} onClick={() => setOnly(only === "event" ? null : "event")}><i className="ev" />Events</button>
+          <button aria-pressed={only === "task"} onClick={() => setOnly(only === "task" ? null : "task")}><i className="ring" />To-dos</button>
+          <span className="split" />
           {labels.map((l) => (
             <button key={l.id} aria-pressed={filter === l.id} onClick={() => setFilter(filter === l.id ? null : l.id)}>
               <i style={{ background: l.color }} />{l.name}
@@ -333,7 +365,7 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
             {g.title && <h3 className={g.late ? "bad" : undefined}>{g.title}</h3>}
             <ul className="tasks">
               {g.tasks.map((t) => (
-                <Row key={t.id} task={t} label={labelOf.get(t.label_id ?? "")} today={today}
+                <Row key={t.id} task={t} label={labelOf.get(t.label_id ?? "")} today={today} time={time}
                   onToggle={g.later ? undefined : () => toggle(t)} onEdit={() => setEditing(t.id)} />
               ))}
             </ul>
@@ -346,7 +378,7 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
         <EditTask key={edited.id} task={edited} labels={labels} onClose={() => setEditing(null)} onDelete={() => remove(edited)}
           onToggle={() => { toggle(edited); setEditing(null); }}
           onSave={(f) => {
-            const next = { ...f, ...timing(f.due ?? null, f.start_time ?? null, f.end_time ?? null, today) };
+            const next = { ...f, ...timing(f.due ?? (f.kind === "event" ? today : null), f.start_time ?? null, f.end_time ?? null, today) };
             const moved = next.due !== edited.due || f.repeat !== edited.repeat;
             patchTask(edited.id, moved ? { ...next, ...schedule(next.due, f.repeat ?? "none", today) } : next);
             setEditing(null);
@@ -378,19 +410,21 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
   );
 }
 
-function Row({ task: t, label, today, onToggle, onEdit }: {
-  task: Task; label?: Label; today: string; onToggle?: () => void; onEdit: () => void;
+function Row({ task: t, label, today, time, onToggle, onEdit }: {
+  task: Task; label?: Label; today: string; time: string; onToggle?: () => void; onEdit: () => void;
 }) {
-  const late = !t.completed_at && t.due && t.due < today;
+  const event = isEvent(t);
+  const past = event && (t.due! < today || (t.due === today && !!t.end_time && t.end_time <= time));
+  const late = !event && !t.completed_at && t.due && t.due < today;
   return (
-    <li className={t.completed_at ? "isdone" : undefined}>
-      {onToggle && <label className="check"><input type="checkbox" checked={!!t.completed_at} onChange={onToggle} aria-label={`Done: ${t.title}`} /></label>}
+    <li className={event ? (past ? "event past" : "event") : t.completed_at ? "isdone" : undefined} style={event ? { "--c": label?.color } as React.CSSProperties : undefined}>
+      {event ? <span className="stripe" /> : onToggle && <label className="check"><input type="checkbox" checked={!!t.completed_at} onChange={onToggle} aria-label={`Done: ${t.title}`} /></label>}
       <button className="task" onClick={onEdit}>
-        <strong>{t.title}</strong>
+        <strong>{t.title}{event && <span className="sr">, event</span>}</strong>
         {t.notes && <span className="notes">{t.notes}</span>}
         <span className="meta">
           {label && <span><i style={{ background: label.color }} />{label.name}</span>}
-          {t.due && <span className={late ? "bad" : undefined}>{friendlyDay(t.due, today)}{t.start_time && `, ${friendlyTime(t.start_time, t.end_time)}`}</span>}
+          {t.due && <span className={late ? "bad" : undefined}>{friendlyDay(t.due, today)}{t.start_time && `, ${friendlyTime(t.start_time, t.end_time)}`}{past && t.due === today && ", ended"}</span>}
           {t.priority > 0 && <span className={t.priority === 3 ? "high" : undefined}>{PRIORITIES[t.priority]} priority</span>}
           {t.repeat !== "none" && <span>{REPEATS[t.repeat]}</span>}
         </span>
