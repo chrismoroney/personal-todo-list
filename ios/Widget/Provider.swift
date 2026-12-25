@@ -61,12 +61,12 @@ struct Provider: TimelineProvider {
 extension Snapshot {
     static var sample: Snapshot {
         let today = Day.from(Date())
-        func task(_ title: String, _ days: Int, _ color: String, _ rule: String = "none") -> TodoTask {
-            TodoTask(id: title, title: title, due: Day.add(days, to: today), repeat: rule, labels: TaskLabel(color: color))
+        func task(_ title: String, _ days: Int, _ color: String, _ rule: String = "none", at time: String? = nil) -> TodoTask {
+            TodoTask(id: title, kind: time == nil ? "task" : "event", title: title, due: Day.add(days, to: today), start_time: time, repeat: rule, labels: TaskLabel(color: color))
         }
         return Snapshot(open: [
             task("Morning run", 0, "#1d8a4e", "daily"), task("Send the report", 0, "#2563c9"), task("Call the dentist", 0, "#b8328a"),
-            task("Water plants", 1, "#75706a", "weekly"), task("Team lunch", 2, "#2563c9"), task("Book flights", 4, "#b8328a"),
+            task("Water plants", 1, "#75706a", "weekly"), task("Team lunch", 2, "#2563c9", at: "12:00"), task("Book flights", 4, "#b8328a"),
         ], done: [], savedAt: Date())
     }
 }

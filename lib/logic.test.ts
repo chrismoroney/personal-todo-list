@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { comingRepeats, monthWeeks, nextDue, shiftMonth, weekOf } from "./dates.ts";
+import { comingRepeats, eventDays, monthWeeks, nextDue, nextEventDay, shiftMonth, weekOf } from "./dates.ts";
 import { parseQuickAdd } from "./parse.ts";
 
 const today = "2026-12-23"; // a Wednesday
@@ -42,6 +42,21 @@ test("coming repeats fill the days on screen", () => {
   assert.deepEqual(comingRepeats("2026-12-23", "none", today, null, "2026-12-20", "2027-12-26"), []);
 });
 
+test("events repeat on every date, past ones included", () => {
+  assert.deepEqual(eventDays("2026-12-01", "weekly", null, "2026-12-06", "2026-12-31"), ["2026-12-08", "2026-12-15", "2026-12-22", "2026-12-29"]);
+  assert.deepEqual(eventDays("2026-12-08", "weekly", null, "2026-12-06", "2026-12-15"), ["2026-12-08", "2026-12-15"]);
+  assert.deepEqual(eventDays("2026-12-08", "none", null, "2026-12-06", "2026-12-15"), ["2026-12-08"]);
+  assert.deepEqual(eventDays("2026-12-08", "none", null, "2026-12-09", "2026-12-15"), []);
+  assert.deepEqual(eventDays("2026-12-31", "monthly", 31, "2027-02-01", "2027-03-31"), ["2027-02-28", "2027-03-31"]);
+});
+
+test("an event's next day can be today, and a past one has none", () => {
+  assert.equal(nextEventDay("2026-12-16", "weekly", null, today), today);
+  assert.equal(nextEventDay("2026-12-15", "weekly", null, today), "2026-12-29");
+  assert.equal(nextEventDay(today, "none", null, today), today);
+  assert.equal(nextEventDay("2026-12-22", "none", null, today), null);
+});
+
 test("calendar weeks run Sunday to Saturday", () => {
   assert.deepEqual([weekOf(today)[0], weekOf(today)[6]], ["2026-12-20", "2026-12-26"]);
   assert.equal(weekOf("2026-12-20")[0], "2026-12-20");
@@ -72,6 +87,10 @@ test("quick add reads times", () => {
   const both = parseQuickAdd("x @11am-1:30pm", labels, today);
   assert.deepEqual([both.start_time, both.end_time], ["11:00", "13:30"]);
   for (const s of ["x @3", "x @13pm", "x @24:00", "x @9:75", "x @4pm-3pm"]) assert.deepEqual(parseQuickAdd(s, labels, today), { title: s });
+});
+
+test("quick add reads events", () => {
+  assert.deepEqual(parseQuickAdd("Dentist @fri !event", labels, today), { title: "Dentist", kind: "event", due: "2026-12-25" });
 });
 
 test("quick add leaves everything else alone", () => {

@@ -91,4 +91,9 @@ enum Day {
         }
         return days
     }
+
+    /// Every day from `start` to `end` that an event falls on. It repeats whether or not anyone checks it off.
+    static func event(due: String, repeats: String, anchor: Int?, from start: String, to end: String) -> [String] {
+        (due >= start && due <= end ? [due] : []) + coming(due: due, repeats: repeats, today: due, anchor: anchor, from: start, to: end)
+    }
 }

@@ -105,7 +105,7 @@ enum Supabase {
         }
     }
 
-    private static let fields = "id,title,due,start_time,priority,repeat,repeat_day,repeat_from,completed_at,created_at,labels(color)"
+    private static let fields = "id,kind,title,due,start_time,priority,repeat,repeat_day,repeat_from,completed_at,created_at,labels(color)"
 
     /// Open tasks with a date, and the 200 most recently finished, like the planner.
     static func loadTasks() async throws -> Snapshot {

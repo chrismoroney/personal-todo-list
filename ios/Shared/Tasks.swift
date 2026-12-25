@@ -6,6 +6,8 @@ struct TaskLabel: Codable, Hashable {
 
 struct TodoTask: Codable, Hashable, Identifiable {
     var id: String
+    /// "task" is a to-do and "event" is an event. Missing in tasks saved by an older version.
+    var kind: String?
     var title: String
     var due: String?
     /// HH:MM on a 24-hour clock.
@@ -19,6 +21,7 @@ struct TodoTask: Codable, Hashable, Identifiable {
     var labels: TaskLabel?
 
     var isDone: Bool { completed_at != nil }
+    var isEvent: Bool { kind == "event" }
 }
 
 /// Everything the widgets need, as last loaded.
@@ -37,15 +40,24 @@ struct DayItem: Identifiable {
 }
 
 extension Snapshot {
-    /// What's on each day: open tasks, coming repeats, then finished ones. Same order as the planner.
+    /// Events from one day to another, in order. All-day ones come first on their day.
+    private func events(from start: String, to end: String) -> [DayItem] {
+        open.filter(\.isEvent).flatMap { t in
+            Day.event(due: t.due ?? "", repeats: t.repeat, anchor: t.repeat_day, from: start, to: end).map { DayItem(task: t, day: $0) }
+        }.sorted { ($0.day, $0.task.start_time ?? "", $0.task.created_at) < ($1.day, $1.task.start_time ?? "", $1.task.created_at) }
+    }
+
+    /// What's on each day: events, open to-dos, coming repeats, then finished ones. Same order as the planner.
     func byDay(_ days: [String], today: String) -> [String: [DayItem]] {
         guard let start = days.first, let end = days.last else { return [:] }
         var map: [String: [DayItem]] = [:]
         func put(_ task: TodoTask, _ day: String, later: Bool = false) {
             if day >= start && day <= end { map[day, default: []].append(DayItem(task: task, later: later, day: day)) }
         }
-        for t in open { if let due = t.due { put(t, due) } }
-        for t in open {
+        for item in events(from: start, to: end) { map[item.day, default: []].append(item) }
+        let todos = open.filter { !$0.isEvent }
+        for t in todos { if let due = t.due { put(t, due) } }
+        for t in todos {
             guard let due = t.due else { continue }
             for d in Day.coming(due: due, repeats: t.repeat, today: today, anchor: t.repeat_day, from: start, to: end) { put(t, d, later: true) }
         }
@@ -53,14 +65,17 @@ extension Snapshot {
         return map
     }
 
-    /// Overdue tasks, then what's due up to a day. Tasks finished today stay at the end, so a wrong tap can be undone.
+    /// Overdue to-dos, then each day's events and to-dos up to a day. Tasks finished today stay at the end, so a wrong tap can be undone.
     func agenda(through end: String, today: String) -> [DayItem] {
-        let left = open.filter { ($0.due ?? "9999") <= end }
+        let left = open.filter { !$0.isEvent && ($0.due ?? "9999") <= end }.map { DayItem(task: $0, day: $0.due ?? today) }
+        let ahead = events(from: today, to: end)
+        let days = Set((left + ahead).map(\.day)).sorted()
+        let planned = days.flatMap { day in ahead.filter { $0.day == day } + left.filter { $0.day == day } }
         let finished = done.filter { t in
             guard let at = t.completed_at.flatMap(Timestamp.parse), let due = t.due else { return false }
             return due <= end && Day.from(at) == today
         }
-        return (left + finished).map { DayItem(task: $0, day: $0.due ?? today) }
+        return planned + finished.map { DayItem(task: $0, day: $0.due ?? today) }
     }
 }
 

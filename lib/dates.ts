@@ -48,6 +48,17 @@ export function comingRepeats(due: string, repeat: Repeat, today: string, anchor
   return days;
 }
 
+/** Every day from `from` to `to` that an event falls on. Unlike a to-do, it repeats whether or not anyone checks it off. */
+export function eventDays(due: string, repeat: Repeat, anchor: number | null, from: string, to: string) {
+  const first = due >= from && due <= to ? [due] : [];
+  return [...first, ...comingRepeats(due, repeat, due, anchor, from, to)];
+}
+
+/** The first day from `from` on that an event falls on, or null if it's over. */
+export function nextEventDay(due: string, repeat: Repeat, anchor: number | null, from: string) {
+  return due >= from ? due : nextDue(due, repeat, addDays(from, -1), anchor);
+}
+
 /** The Sunday-to-Saturday week that holds a day. */
 export function weekOf(day: string) {
   const start = addDays(day, -toDate(day).getDay());

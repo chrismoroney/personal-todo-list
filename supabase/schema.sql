@@ -14,6 +14,8 @@ create unique index labels_user_name on public.labels (user_id, lower(name));
 create table public.tasks (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  -- A to-do (task) waits until it's checked off. An event happens on its date and then is past.
+  kind text not null default 'task' check (kind in ('task', 'event')),
   title text not null check (char_length(title) between 1 and 500),
   notes text not null default '',
   label_id uuid,
@@ -34,6 +36,7 @@ create table public.tasks (
   check (repeat = 'none' or due is not null),
   constraint tasks_time_needs_day check (start_time is null or due is not null),
   constraint tasks_end_after_start check (end_time is null or (start_time is not null and end_time > start_time)),
+  constraint tasks_event_shape check (kind = 'task' or (due is not null and completed_at is null)),
   -- A task can only use a label owned by the same user.
   foreign key (label_id, user_id) references public.labels (id, user_id)
     on delete set null (label_id)

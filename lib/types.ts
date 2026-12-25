@@ -1,9 +1,13 @@
 export type Repeat = "none" | "daily" | "weekdays" | "weekly" | "monthly" | "yearly";
 
+/** A to-do waits until it's checked off. An event happens on its date and then is simply past. */
+export type Kind = "task" | "event";
+
 export type Label = { id: string; name: string; color: string; created_at: string };
 
 export type Task = {
   id: string;
+  kind: Kind; // an event always has a date, and no priority or completed_at
   title: string;
   notes: string;
   label_id: string | null;

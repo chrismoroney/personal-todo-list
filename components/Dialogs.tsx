@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import type { Label, Task } from "@/lib/types";
-import { Fields } from "./Fields";
+import { Fields, KindSwitch } from "./Fields";
 
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -23,18 +23,20 @@ export function EditTask({ task, labels, onSave, onToggle, onDelete, onClose }: 
   const [draft, setDraft] = useState(task);
   const [changed, setChanged] = useState(false);
   const set = (v: Partial<Task>) => { setDraft((d) => ({ ...d, ...v })); setChanged(true); };
+  const event = draft.kind === "event";
   return (
-    <Modal title="Edit task" onClose={onClose}>
-      {/* Off once something is edited, so those edits can't be lost. */}
-      <button type="button" className="quiet toggle" disabled={changed} onClick={onToggle}>{task.completed_at ? "Mark not done" : "Mark done"}</button>
+    <Modal title={event ? "Edit event" : "Edit to-do"} onClose={onClose}>
+      {/* Events pass by themselves, so only a to-do can be marked done. Off once something is edited, so those edits can't be lost. */}
+      {!event && <button type="button" className="quiet toggle" disabled={changed} onClick={onToggle}>{task.completed_at ? "Mark not done" : "Mark done"}</button>}
       <form onSubmit={(e) => {
         e.preventDefault();
         const title = draft.title.trim();
         if (!title) return;
-        const { notes, label_id, due, start_time, end_time, priority, repeat } = draft;
-        onSave({ title, notes, label_id, due, start_time, end_time, priority, repeat });
+        const { kind, notes, label_id, due, start_time, end_time, priority, repeat } = draft;
+        onSave({ kind, title, notes, label_id, due, start_time, end_time, priority: event ? 0 : priority, repeat });
       }}>
-        <label>Task<input id="edit-title" value={draft.title} maxLength={500} required onChange={(e) => set({ title: e.target.value })} /></label>
+        {!task.completed_at && <KindSwitch id="edit" value={draft.kind ?? "task"} onChange={(kind) => set({ kind })} />}
+        <label>{event ? "Event" : "To-do"}<input id="edit-title" value={draft.title} maxLength={500} required onChange={(e) => set({ title: e.target.value })} /></label>
         <Fields id="edit" value={draft} labels={labels} onChange={set} />
         <label>Notes<textarea id="edit-notes" rows={4} value={draft.notes} onChange={(e) => set({ notes: e.target.value })} /></label>
         <div className="actions">
@@ -102,7 +104,7 @@ export function EditLabels({ labels, counts, onAdd, onPatch, onDelete, onClose }
         <button className="primary">Add</button>
       </form>
       {error && <p role="alert" className="bad">{error}</p>}
-      <p className="hint">Deleting a label keeps its tasks.</p>
+      <p className="hint">Deleting a label keeps its events and to-dos.</p>
       <div className="actions"><span className="gap" /><button type="button" className="quiet" onClick={onClose}>Done</button></div>
     </Modal>
   );

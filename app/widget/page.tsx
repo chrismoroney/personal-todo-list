@@ -31,7 +31,7 @@ export default async function WidgetPage() {
         </ol>
       ) : <p>Connect your database first. The README explains how.</p>}
       {script && <p>To change a widget later, touch and hold it and choose <b>Edit Widget</b>. Already have the script? Copy it again, paste it over your <b>To-do</b> script and tap play once to update every widget. You&apos;ll stay signed in.</p>}
-      {script && <p>On medium and large widgets, tap a day or a task to open it in your planner. Links open in Safari, so sign in there too.</p>}
+      {script && <p>On medium and large widgets, tap a day, an event or a to-do to open it in your planner. Links open in Safari, so sign in there too.</p>}
       <p><a href="/">Back to your planner</a></p>
     </main>
   );
