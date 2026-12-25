@@ -94,6 +94,8 @@ The task gets a key that can only list upcoming tasks (title, date and time) and
 3. At [claude.ai/code](https://claude.ai/code), make a cloud environment just for this. Add `TODO_URL` and `TODO_PUBLISHABLE_KEY` as environment variables, with the same values as in `.env.local`. Under **Network secrets**, add a secret for your Supabase host with the header name `X-Import-Key`, no prefix, and the key as the value.
 4. Make a scheduled task that uses this repo, that environment and only the Gmail connector, with the prompt "Follow `email-check/instructions.md`."
 
+To include text messages, make an automation in the iPhone's Shortcuts app for messages that contain a word such as "appointment". Have it email the text to your Gmail address with the subject `Text for to-do list`. Each word needs its own automation.
+
 To cut it off, delete the row in `private.import_keys`.
 
 ## Where things are
