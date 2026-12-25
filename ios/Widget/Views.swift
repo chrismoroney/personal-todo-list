@@ -50,15 +50,21 @@ struct TaskRow: View {
     /// Shows the date, unless it's today.
     var showDay: Bool
     var unsaved = false
+    var height: CGFloat = 22
 
     var body: some View {
         let t = item.task
+        // With room to spare, the time and date go under a larger title.
+        let roomy = height >= 32
+        let time = t.start_time.flatMap(Day.clock)
+        let date = showDay && item.day != today ? words(item.day, .dateTime.month(.abbreviated).day()) : nil
+        let details = [date, time].compactMap { $0 }.joined(separator: ", ")
         let past = t.isEvent && item.day < today
         let late = !t.isEvent && !t.isDone && item.day < today
         HStack(spacing: 2) {
             if t.isEvent {
                 RoundedRectangle(cornerRadius: 2).fill(t.labels.map { Color(hex: $0.color) } ?? .soft).opacity(past ? 0.5 : 1)
-                    .frame(width: 4, height: 16).padding(.leading, 6).frame(width: 24, alignment: .leading).accessibilityLabel("Event")
+                    .frame(width: 4, height: roomy ? height - 8 : 16).padding(.leading, 6).frame(width: 24, alignment: .leading).accessibilityLabel("Event")
             } else if item.later {
                 Image(systemName: "arrow.clockwise").font(.system(size: 11)).foregroundStyle(Color.soft)
                     .frame(width: 24, height: 22, alignment: .leading).accessibilityLabel("Coming repeat")
@@ -68,38 +74,46 @@ struct TaskRow: View {
             }
             Link(destination: link("day=\(t.isEvent ? item.day : t.due ?? today)&task=\(t.id)")) {
                 HStack(spacing: 4) {
-                    Text(t.title).font(.system(size: 13)).strikethrough(t.isDone).italic(item.later)
-                        .foregroundStyle(late ? Color.late : t.isDone || item.later || past ? .soft : .ink)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(t.title).font(.system(size: roomy ? 14 : 13)).strikethrough(t.isDone).italic(item.later)
+                            .foregroundStyle(late ? Color.late : t.isDone || item.later || past ? .soft : .ink)
+                            .lineLimit(height >= 50 || (roomy && details.isEmpty) ? 2 : 1).multilineTextAlignment(.leading)
+                        if roomy && !details.isEmpty {
+                            Text(details).font(.system(size: 11)).foregroundStyle(late ? Color.late : .soft).lineLimit(1)
+                        }
+                    }
                     Spacer(minLength: 0)
                     if unsaved {
                         Image(systemName: "icloud.slash").font(.system(size: 11)).foregroundStyle(Color.soft).accessibilityLabel("Not saved yet")
                     }
-                    if let time = t.start_time.flatMap(Day.clock) {
-                        Text(time).font(.system(size: 11)).foregroundStyle(late ? Color.late : .soft).layoutPriority(1)
+                    if !roomy, let time {
+                        Text(time).font(.system(size: 11)).foregroundStyle(late ? Color.late : .soft).lineLimit(1).layoutPriority(1)
                     }
-                    if showDay && item.day != today {
-                        Text(words(item.day, .dateTime.month(.abbreviated).day())).font(.system(size: 11))
-                            .foregroundStyle(late ? Color.late : .soft).layoutPriority(1)
+                    if !roomy, let date {
+                        Text(date).font(.system(size: 11)).foregroundStyle(late ? Color.late : .soft).lineLimit(1).layoutPriority(1)
                     }
-                }.lineLimit(1).contentShape(.rect)
+                }.contentShape(.rect)
             }
-        }.frame(height: 22)
+        }.frame(height: height)
     }
 }
 
-/// As many tasks as fit. If there are more, the last line has arrows to page through them.
+/// As many tasks as fit. A short list gets taller rows. If there are more than fit, the last line has arrows to page through them.
 struct TaskList: View {
     var items: [DayItem]
     var entry: Entry
     var slot: String
     var showDay: Bool
     var empty: String
+    /// Narrow lists need taller rows, for titles that wrap.
+    var tallest: CGFloat = 40
 
     var body: some View {
         GeometryReader { box in
             let room = max(1, Int(box.size.height / 22))
             let paged = items.count > room && room > 1
             let size = paged ? room - 1 : room
+            let height = paged ? (box.size.height - 22) / CGFloat(size) : min(tallest, max(22, box.size.height / CGFloat(max(1, items.count))))
             let place = Place.load(slot, today: entry.today)
             // The list may have become shorter since the last tap.
             let last = paged ? (items.count - 1) / size : 0
@@ -109,10 +123,10 @@ struct TaskList: View {
                 if items.isEmpty { Text(empty).font(.system(size: 13)).foregroundStyle(Color.soft).padding(.top, 3) }
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(items.dropFirst(from).prefix(size)) {
-                        TaskRow(item: $0, today: entry.today, showDay: showDay, unsaved: entry.unsaved.contains($0.task.id))
+                        TaskRow(item: $0, today: entry.today, showDay: showDay, unsaved: entry.unsaved.contains($0.task.id), height: height)
                     }
                 }
-                .frame(maxWidth: .infinity, maxHeight: paged ? CGFloat(size) * 22 : nil, alignment: .topLeading)
+                .frame(maxWidth: .infinity, maxHeight: paged ? CGFloat(size) * height : nil, alignment: .topLeading)
                 .id(page).transition(.push(from: place.back ? .top : .bottom))
                 if paged {
                     HStack(spacing: 0) {
@@ -163,6 +177,26 @@ struct RefreshButton: View {
     }
 }
 
+/// Goes from a tapped day back to the whole week or month.
+struct ShowAllButton: View {
+    var slot: String
+    var anchor: String
+    var period: String
+    var short = false
+    var body: some View {
+        Button(intent: ShowPeriod(slot: slot, anchor: anchor)) {
+            HStack(spacing: 3) {
+                Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
+                Text(short ? "All" : "Show all").font(.system(size: 12, weight: .semibold))
+            }
+            .foregroundStyle(Color.ink).fixedSize().padding(.horizontal, 8).frame(height: 22)
+            .background(Color.soft.opacity(0.2), in: .capsule)
+            // Taller to tap than it looks.
+            .padding(.vertical, 5).contentShape(.rect).padding(.vertical, -5)
+        }.buttonStyle(.plain).accessibilityLabel("Show the whole \(period)")
+    }
+}
+
 struct Header<Buttons: View>: View {
     var title: String
     var count: Int?
@@ -202,6 +236,7 @@ struct DayCell: View {
     var slot: String
     var letter = false
     var font: CGFloat
+    var dot: CGFloat = 3.5
     @Environment(\.widgetRenderingMode) private var mode
 
     var body: some View {
@@ -215,10 +250,10 @@ struct DayCell: View {
                     .foregroundStyle(filled ? Color.onBrand : late ? .late : day < today ? .soft : .ink)
                 HStack(spacing: 1.5) {
                     ForEach(items.prefix(3)) { item in
-                        if filled { Dot(task: item.task, size: 3.5, color: .onBrand) }
-                        else { Dot(task: item.task, size: 3.5).opacity(item.later || item.task.isDone ? 0.5 : 1) }
+                        if filled { Dot(task: item.task, size: dot, color: .onBrand) }
+                        else { Dot(task: item.task, size: dot).opacity(item.later || item.task.isDone ? 0.5 : 1) }
                     }
-                }.frame(height: 4)
+                }.frame(height: dot + 0.5)
             }
             .minimumScaleFactor(0.7)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -248,46 +283,63 @@ struct CalendarView: View {
         let map = snapshot.byDay(days, today: today)
         let current = days.contains(today)
         // Without a tapped day, list what's left in the current period, overdue included. Other periods list everything on them.
-        let items = place.selected.map { map[$0] ?? [] }
-            ?? (current ? snapshot.agenda(through: days.last!, today: today) : days.flatMap { map[$0] ?? [] })
-        let list = TaskList(items: items, entry: entry, slot: slot, showDay: place.selected == nil && !(mode == .month && family == .systemMedium),
-                            empty: current && place.selected == nil ? "Nothing left." : "Nothing planned.")
-        let step = { (n: Int) in mode == .week ? Day.add(7 * n, to: place.anchor) : Day.month(n, from: place.anchor) }
+        let all = current ? snapshot.agenda(through: days.last!, today: today) : days.flatMap { map[$0] ?? [] }
+        let items = place.selected.map { map[$0] ?? [] } ?? all
         let narrow = mode == .month && family == .systemMedium
+        let list = TaskList(items: items, entry: entry, slot: slot, showDay: place.selected == nil,
+                            empty: current && place.selected == nil ? "Nothing left." : "Nothing planned.", tallest: narrow ? 56 : 40)
+        let step = { (n: Int) in mode == .week ? Day.add(7 * n, to: place.anchor) : Day.month(n, from: place.anchor) }
         let slide = AnyTransition.push(from: place.back ? .leading : .trailing)
+        let showAll = ShowAllButton(slot: slot, anchor: place.anchor, period: mode.rawValue, short: narrow)
         let header = Header(title: title(days), count: nil) {
+            if mode == .week && family == .systemMedium && place.selected != nil { showAll }
             if !narrow { RefreshButton(entry: entry, short: true) }
             if !current { arrow("arrow.uturn.backward", "Today", slot, "") }
             arrow("chevron.left", "Previous \(mode.rawValue)", slot, step(-1))
             arrow("chevron.right", "Next \(mode.rawValue)", slot, step(1))
         }
-        let cell = { (day: String, letter: Bool, font: CGFloat) in
-            DayCell(day: day, items: map[day] ?? [], today: today, selected: place.selected == day, slot: slot, letter: letter, font: font)
+        let cell = { (day: String, letter: Bool, font: CGFloat, dot: CGFloat) in
+            DayCell(day: day, items: map[day] ?? [], today: today, selected: place.selected == day, slot: slot, letter: letter, font: font, dot: dot)
         }
-        let picked = place.selected.map { Text(words($0, .dateTime.weekday(.wide).month().day())).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.ink).lineLimit(1) }
+        // Says what the list is showing, and leads back from a tapped day.
+        let heading = HStack(spacing: 4) {
+            Text(place.selected.map { words($0, narrow ? .dateTime.month(.abbreviated).day() : .dateTime.weekday(.wide).month(.abbreviated).day()) }
+                 ?? (current ? (narrow ? "What's left" : "Left this \(mode.rawValue)") : "Whole \(mode.rawValue)"))
+                .font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.ink).lineLimit(1).minimumScaleFactor(0.8)
+            Spacer(minLength: 0)
+            if place.selected != nil { showAll } else if narrow { RefreshButton(entry: entry, short: true) }
+        }.frame(height: 22)
 
-        if mode == .week {
+        if family == .systemMedium && mode == .week {
             VStack(alignment: .leading, spacing: 4) {
                 header
-                HStack(spacing: 2) { ForEach(days, id: \.self) { cell($0, true, 15) } }.frame(height: 42).id(days[0]).transition(slide)
-                if family == .systemLarge { picked.padding(.top, 4) }
+                HStack(spacing: 2) { ForEach(days, id: \.self) { cell($0, true, 15, 3.5) } }.frame(height: 42).id(days[0]).transition(slide)
                 list
             }
         } else if family == .systemMedium {
             HStack(alignment: .top, spacing: 12) {
-                VStack(spacing: 1) { header; grid(days) { cell($0, false, 11) }.id(days[0]).transition(slide) }.frame(width: 168).clipped()
-                VStack(alignment: .leading, spacing: 2) {
-                    if entry.oldSince != nil { RefreshButton(entry: entry).frame(maxWidth: .infinity, alignment: .trailing) }
-                    picked
-                    list
-                }
+                VStack(spacing: 1) { header; grid(days) { cell($0, false, 11, 3.5) }.id(days[0]).transition(slide) }.frame(width: 168).clipped()
+                VStack(alignment: .leading, spacing: 2) { heading; list }
             }
         } else {
-            VStack(alignment: .leading, spacing: 4) {
-                header
-                grid(days) { cell($0, false, 14) }.frame(height: 190).id(days[0]).transition(slide)
-                picked.padding(.top, 2)
-                list
+            GeometryReader { box in
+                let free = box.size.height - 2 * 22 - 3 * 4
+                // Room for the longest list any day or the whole period needs, so the calendar stays put when a day is tapped.
+                let rows = max(3, all.count, days.map { map[$0]?.count ?? 0 }.max() ?? 0)
+                let spare = free - CGFloat(rows) * 28
+                let height = mode == .week ? min(64, max(42, spare)) : max(min(180, free * 0.65), spare)
+                let row = mode == .week ? height - 14 : (height - 11) / CGFloat((Day.weekday(days[0]) + days.count + 5) / 7)
+                let font = min(18, max(14, row * 0.42))
+                let dot: CGFloat = row > 34 ? 5 : 3.5
+                VStack(alignment: .leading, spacing: 4) {
+                    header
+                    Group {
+                        if mode == .week { HStack(spacing: 2) { ForEach(days, id: \.self) { cell($0, true, font, dot) } } }
+                        else { grid(days) { cell($0, false, font, dot) } }
+                    }.frame(height: height).id(days[0]).transition(slide)
+                    heading
+                    list
+                }
             }
         }
     }
