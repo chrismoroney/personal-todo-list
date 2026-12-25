@@ -49,7 +49,7 @@ On iPhone you can also add widgets for your day, week or month. Small widgets sh
 
 ## iPhone app
 
-The `ios` folder has an iPhone app with Day, Week and Month widgets that work right on the Home Screen: tap a day to see its tasks, check them off, and move between weeks and months. The app itself opens your planner. It needs a Mac with Xcode, and iOS 17 or later.
+The `ios` folder has an iPhone app with Day, Week and Month widgets that work right on the Home Screen: tap a day to see only that day, tap **Show all** to go back, check things off, and move between weeks and months. The app itself opens your planner. It needs a Mac with Xcode, and iOS 17 or later.
 
 1. Run `ios/setup.sh`. It copies your project URL and publishable key from `.env.local` into the app. If your site isn't the one in the script, add its address: `ios/setup.sh https://your-site.vercel.app`.
 2. Open `ios/ToDo.xcodeproj` in Xcode. Under **Signing & Capabilities**, choose your team for both **ToDo** and **ToDoWidget**.
