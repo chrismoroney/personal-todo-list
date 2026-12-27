@@ -1,7 +1,12 @@
 import { addDays, isRealDay, toDate } from "./dates.ts";
-import type { Kind, Label } from "./types.ts";
+import { readPlain } from "./plain.ts";
+import type { Kind, Label, Repeat } from "./types.ts";
 
-export type Parsed = { title: string; kind?: Kind; label_id?: string; due?: string; start_time?: string; end_time?: string; priority?: number };
+export type Parsed = {
+  title: string; kind?: Kind; label_id?: string; due?: string; start_time?: string; end_time?: string; priority?: number; repeat?: Repeat;
+  /** What it's likely to be, when everyday words gave a date or time. */
+  guess?: Kind;
+};
 
 const PRIORITY: Record<string, number> = { low: 1, "1": 1, medium: 2, med: 2, "2": 2, high: 3, "3": 3 };
 const WEEK = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
@@ -45,8 +50,11 @@ function parseTime(word: string) {
   return end_time && end_time > start_time ? { start_time, end_time } : undefined;
 }
 
-/** Reads "Call the dentist #personal @fri @3pm !high". Anything it doesn't recognize stays in the title. */
-export function parseQuickAdd(text: string, labels: Label[], today: string): Parsed {
+/**
+ * Reads "Dentist Friday at 3pm" and "Call the dentist #personal @fri @3pm !high". Anything it doesn't recognize stays in the title.
+ * With `plain` off, it only reads the symbols.
+ */
+export function parseQuickAdd(text: string, labels: Label[], today: string, plain = true): Parsed {
   const out: Parsed = { title: "" };
   const kept: string[] = [];
   for (const word of text.trim().split(/\s+/)) {
@@ -68,5 +76,5 @@ export function parseQuickAdd(text: string, labels: Label[], today: string): Par
     kept.push(word);
   }
   out.title = kept.join(" ");
-  return out;
+  return { ...out, ...(plain && readPlain(out.title, today, { due: !!out.due, time: !!out.start_time })) };
 }

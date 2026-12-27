@@ -70,6 +70,8 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
   const [search, setSearch] = useState("");
   const [text, setText] = useState("");
   const [picked, setPicked] = useState<Partial<Details>>({});
+  /** Off when someone wants "Friday" to stay in the title. Comes back on with the next one. */
+  const [plain, setPlain] = useState(true);
   const [editing, setEditing] = useState<string | null>(link.task);
   const [managing, setManaging] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);
@@ -107,7 +109,8 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
   const calendar = view === "week" || view === "month";
 
   // What quick add will use unless the person picks something else.
-  const kind = picked.kind ?? only ?? "task";
+  const { title: newTitle, guess, ...typed } = useMemo(() => parseQuickAdd(text, labels, today, plain), [text, labels, today, plain]);
+  const kind = picked.kind ?? typed.kind ?? only ?? guess ?? "task";
   const defaults: Details = {
     kind,
     label_id: filter,
@@ -117,6 +120,17 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
     priority: 0,
     repeat: "none",
   };
+  // What's picked by hand wins over what's typed.
+  const details: Details = { ...defaults, ...typed, ...picked, kind };
+
+  const summary = [
+    kind === "event" ? "Event" : "To-do",
+    details.due || details.start_time ? friendlyDay(details.due ?? today, today) : "",
+    details.start_time && friendlyTime(details.start_time, details.end_time),
+    details.repeat !== "none" && REPEATS[details.repeat],
+    labelOf.get(details.label_id ?? "")?.name,
+    kind === "task" && details.priority > 0 && `${PRIORITIES[details.priority]} priority`,
+  ].filter(Boolean).join(", ");
 
   // ---- Changes ----
   const putTask = (t: Task) =>
@@ -126,19 +140,23 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
   const dropTask = (id: string) =>
     change((d) => ({ ...d, tasks: d.tasks.filter((t) => t.id !== id) }), () => store.remove("tasks", id));
 
+  function type(value: string) {
+    setText(value);
+    if (!value.trim()) setPlain(true);
+  }
+
   function add(e: React.FormEvent) {
     e.preventDefault();
-    const { title, ...typed } = parseQuickAdd(text, labels, today);
-    if (!title) return addBox.current?.focus();
-    const v = { ...defaults, ...picked, ...typed };
+    if (!newTitle) return addBox.current?.focus();
+    const v = details;
     const event = v.kind === "event";
-    const when = timing(v.due ?? (event ? today : null), v.start_time, v.end_time ?? null, today);
+    const when = timing(v.due ?? (event ? today : null), v.start_time, v.end_time, today);
     const task: Task = {
-      id: crypto.randomUUID(), kind: v.kind, title: title.slice(0, 500), notes: "", label_id: v.label_id, priority: event ? 0 : v.priority,
+      id: crypto.randomUUID(), kind: v.kind, title: newTitle.slice(0, 500), notes: "", label_id: v.label_id, priority: event ? 0 : v.priority,
       ...when, ...schedule(when.due, v.repeat, today), repeat_from: null, completed_at: null, created_at: new Date().toISOString(),
     };
     putTask(task);
-    setText("");
+    type("");
     setPicked({});
     setToast({ text: `${event ? "Event" : "To-do"} added for ${task.due ? friendlyDay(task.due, today).replace(/^To/, "to") : "any time"}${task.start_time ? `, ${friendlyTime(task.start_time, task.end_time)}` : ""}`, undo: () => dropTask(task.id) });
     addBox.current?.focus();
@@ -323,12 +341,17 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
         <form className="add" ref={addForm} data-open={adding || !!text} onFocus={() => setAdding(true)} onSubmit={add}>
           <div className="addrow">
             <input id="add-title" ref={addBox} aria-label={kind === "event" ? "New event" : "New to-do"} placeholder={kind === "event" ? "Add an event" : "Add a to-do"} autoComplete="off" maxLength={600}
-              value={text} onChange={(e) => setText(e.target.value)} />
+              value={text} onChange={(e) => type(e.target.value)} />
             <button className="primary">Add</button>
           </div>
+          {newTitle && (guess || newTitle !== text.trim().replace(/\s+/g, " ")) ? (
+            <div className="understood">
+              <p role="status"><b>{newTitle}</b> {summary}</p>
+              {guess && <button type="button" onClick={() => setPlain(false)}>Keep my words</button>}
+            </div>
+          ) : <p className="hint">{kind === "event" ? "Try “Dentist Friday at 3pm #personal”" : "Try “Pay rent on the 1st #personal”"}</p>}
           <KindSwitch id="add" value={kind} onChange={(kind) => setPicked((p) => ({ ...p, kind }))} />
-          <Fields id="add" value={{ ...defaults, ...picked }} labels={labels} onChange={(v) => setPicked((p) => ({ ...p, ...v }))} />
-          <p className="hint">Or type it all at once: {kind === "event" ? "Dentist #personal @fri @3pm-4pm !event" : "Call the dentist #personal @fri @3pm !high"}</p>
+          <Fields id="add" value={details} labels={labels} onChange={(v) => setPicked((p) => ({ ...p, ...v }))} />
         </form>
 
         <div className="bar">
