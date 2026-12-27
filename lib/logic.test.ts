@@ -97,3 +97,89 @@ test("quick add leaves everything else alone", () => {
   for (const s of ["Fix bug #42", "Email sam@home.com", "Ship it !", "Pay @2/30", "Ask @jo"])
     assert.deepEqual(parseQuickAdd(s, labels, today), { title: s });
 });
+
+/** What quick add makes of a line: title | date | time | repeat | guess. */
+const said = (text: string, day = today) => {
+  const p = parseQuickAdd(text, labels, day);
+  return [p.title, p.due?.slice(5), p.start_time && p.start_time + (p.end_time ? `-${p.end_time}` : ""), p.repeat, p.guess].map((x) => x ?? "").join(" | ");
+};
+const reads = (cases: Record<string, string>) => { for (const [text, want] of Object.entries(cases)) assert.equal(said(text), want, text); };
+
+test("plain words give dates", () => reads({
+  "Buy milk tomorrow": "Buy milk | 12-24 |  |  | task",
+  "Pay rent on Jan 1": "Pay rent | 01-01 |  |  | task",
+  "Pay rent January 1st, 2028": "Pay rent | 01-01 |  |  | task",
+  "Trip 5 March": "Trip | 03-05 |  |  | task",
+  "Submit report by Friday": "Submit report | 12-25 |  |  | task",
+  "Groceries next Friday": "Groceries | 01-01 |  |  | task",
+  "Groceries this wed": "Groceries | 12-23 |  |  | task",
+  "Groceries Wednesday": "Groceries | 12-30 |  |  | task",
+  "Call the bank in 3 days": "Call the bank | 12-26 |  |  | task",
+  "Renew passport in two months": "Renew passport | 02-23 |  |  | task",
+  "Pay the bill on the 15th": "Pay the bill | 01-15 |  |  | task",
+  "Checkup Friday, Jan 8 at 9am": "Checkup | 01-08 | 09:00 |  | event",
+  "Checkup 1/5 at 9:30": "Checkup | 01-05 | 09:30 |  | event",
+  "Checkup on Saturday the 2nd": "Checkup | 01-02 |  |  | task",
+  "Checkup Monday 28th": "Checkup | 12-28 |  |  | task",
+  "Tomorrow call mom": "Call mom | 12-24 |  |  | task",
+  "Take out the trash tonight": "Take out the trash | 12-23 |  |  | task",
+  "Run tomorrow morning": "Run in the morning | 12-24 |  |  | task",
+}));
+
+test("plain words give times", () => reads({
+  "Dentist Friday at 3pm": "Dentist | 12-25 | 15:00 |  | event",
+  "Dentist fri 3:30": "Dentist | 12-25 | 15:30 |  | event",
+  "Dentist at 3 on Friday": "Dentist | 12-25 | 15:00 |  | event",
+  "Lunch with Sam tomorrow 12 to 1": "Lunch with Sam | 12-24 | 12:00-13:00 |  | event",
+  "Meeting on Friday at 3 p.m. with Sam": "Meeting with Sam | 12-25 | 15:00 |  | event",
+  "Dinner at 7 tomorrow": "Dinner | 12-24 | 19:00 |  | event",
+  "Standup at 9": "Standup |  | 09:00 |  | event",
+  "Flight tomorrow at 6 in the morning": "Flight | 12-24 | 06:00 |  | event",
+  "Movie tonight at 8": "Movie | 12-23 | 20:00 |  | event",
+  "Class 11-1pm": "Class |  | 11:00-13:00 |  | event",
+  "Class 3-4:30pm": "Class |  | 15:00-16:30 |  | event",
+  "Work Monday 9 to 5": "Work | 12-28 | 09:00-17:00 |  | event",
+  "Party Friday 7pm to 9": "Party | 12-25 | 19:00-21:00 |  | event",
+  "Party Friday 10pm to 1am": "Party until 1am | 12-25 | 22:00 |  | event",
+  "Class between 3 and 4pm": "Class |  | 15:00-16:00 |  | event",
+  "Checkup tomorrow at noon for 45 minutes": "Checkup | 12-24 | 12:00-12:45 |  | event",
+  "Checkup tomorrow at 2 for an hour": "Checkup | 12-24 | 14:00-15:00 |  | event",
+}));
+
+test("a time makes an event, unless it's something to do", () => reads({
+  "Call mom at 3pm": "Call mom |  | 15:00 |  | task",
+  "Report by 5pm tomorrow": "Report | 12-24 | 17:00 |  | task",
+  "Remind me to stretch at 4pm": "Stretch |  | 16:00 |  | task",
+  "Review budget 2-3pm": "Review budget |  | 14:00-15:00 |  | event",
+}));
+
+test("plain words give repeats", () => reads({
+  "Yoga every Tuesday at 6": "Yoga | 12-29 | 18:00 | weekly | event",
+  "Trash every wednesday": "Trash | 12-23 |  | weekly | task",
+  "Church on Sundays at 10am": "Church | 12-27 | 10:00 | weekly | event",
+  "Vitamins every day": "Vitamins |  |  | daily | task",
+  "Vitamins every night at 9": "Vitamins |  | 21:00 | daily | event",
+  "Standup every weekday at 9:15am": "Standup | 12-23 | 09:15 | weekdays | event",
+  "Pay rent on the 1st of every month": "Pay rent | 01-01 |  | monthly | task",
+  "Sam's birthday every March 5": "Sam's birthday | 03-05 |  | yearly | task",
+}));
+
+test("plain words can be mixed with symbols", () => {
+  assert.deepEqual(parseQuickAdd("Dentist Friday at 3pm #pers", labels, today), { title: "Dentist", label_id: "1", due: "2026-12-25", start_time: "15:00", guess: "event" });
+  assert.equal(said("Dentist @1/5 at 3pm"), "Dentist | 01-05 | 15:00 |  | event");
+  assert.deepEqual(parseQuickAdd("Dentist Friday at 3pm", labels, today, false), { title: "Dentist Friday at 3pm" });
+});
+
+test("ordinary words that look like dates or times stay in the title", () => {
+  for (const s of [
+    "Read chapters 3 to 5", "Meet at 10 Downing Street", "Buy 2 lamps at 5 dollars", "Buy 1/2 cup sugar", "Open 24/7", "Buy sun cream", "The cat sat down",
+    "Call May", "March for science", "Friday's notes", "Black Friday deals", "Finish before Friday", "Finish before Friday at 5pm", "Write weekly report",
+    "Trash every other Friday", "Gym Monday and Wednesday", "Gym Monday and Wednesday at 6pm", "Trip Jan 5 to 8", "Trip Friday to Sunday", "Water plants every 2 weeks",
+    "Pay on 2/30", "Office on the 5th floor", "Work until 5pm", "Tomorrow", "Friday 3pm", "Buy 3 amps", "Take meds at 8am and 8pm", "Buy tickets for the 7pm show", "Fix step 2-3",
+  ]) assert.deepEqual(parseQuickAdd(s, labels, today), { title: s });
+});
+
+test("every start of a line can be read while it's being typed", () => {
+  const line = "Lunch with Sam every Friday, Jan 8th at 12:30 p.m. to 1:45 for 2 hours in the afternoon #work";
+  for (let i = 0; i <= line.length; i++) parseQuickAdd(line.slice(0, i), labels, today);
+});

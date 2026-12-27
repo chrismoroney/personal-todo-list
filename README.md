@@ -82,7 +82,18 @@ Pick one when you add something, or switch it later in the edit window. Events s
 
 ## Quick add
 
-Type everything on one line, such as `Call the dentist #personal @fri @3pm !high`.
+Type it the way you'd say it, and the date, time and repeat fill themselves in:
+
+- `Dentist Friday at 3pm`
+- `Lunch with Sam tomorrow 12 to 1`
+- `Pay rent on the 1st of every month`
+- `Submit report by Jan 8`
+
+The line under the box shows what was understood before you add it. Pick a different date, time or type there and your choice wins. If a word such as "Friday" belongs in the title, select **Keep my words**. Without "am" or "pm" it goes by what's likely, so "at 3" is the afternoon and "dinner at 7" is the evening.
+
+Something with a time becomes an event, unless it starts with something to do ("Call", "Pay", "Pick up"), has a deadline ("by 5pm"), or you've filtered the list to one kind. "Next Friday" is the Friday of next week. More than one date, such as "Monday and Wednesday", isn't supported and stays in the title.
+
+You can also use symbols, such as `Call the dentist #personal @fri @3pm !high`.
 
 | Type | For |
 | --- | --- |
@@ -126,7 +137,7 @@ To cut it off, delete the row in `private.import_keys`.
 | `components/Planner.tsx` | The main screen |
 | `components/Calendar.tsx` | The week and month grids |
 | `lib/store.ts` | Reading and writing, for both Supabase and demo mode |
-| `lib/dates.ts`, `lib/parse.ts` | Repeat rules, calendar dates and quick add |
+| `lib/dates.ts`, `lib/parse.ts`, `lib/plain.ts` | Repeat rules, calendar dates and quick add |
 | `widget/scriptable.js` | The iPhone widget |
 | `ios/` | The iPhone app, its widgets and reminders |
 | `supabase/schema.sql` | Tables and access rules |

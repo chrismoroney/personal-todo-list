@@ -58,6 +58,11 @@ main.wrap { padding-block: 24px 120px; }
 .add { display: grid; gap: 10px; }
 .addrow { display: flex; gap: 8px; }
 .addrow input { font-size: 18px; min-height: 52px; border: 2px solid var(--ink); }
+.add > .hint, .understood { display: flex; align-items: center; min-height: 44px; }
+.understood { justify-content: space-between; gap: 12px; }
+.understood p { font-size: 15px; line-height: 1.35; color: var(--soft); overflow-wrap: anywhere; }
+.understood b { display: block; color: var(--ink); }
+.understood button { flex: none; padding-inline: 6px; font-size: 15px; color: var(--soft); text-decoration: underline; text-underline-offset: 3px; }
 .fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .fields label, dialog label, .signin label { display: grid; gap: 4px; font-size: 14px; color: var(--soft); }
 .fields select, .fields input, dialog input, dialog textarea, .signin input { font-size: 16px; color: var(--ink); }
@@ -200,6 +205,6 @@ dialog .newlabel { display: flex; gap: 8px; margin-block: 14px 8px; }
   .dots i:not(.ev) { width: 7px; height: 7px; }
   .dow { padding: 4px 0; text-align: center; }
   /* Keep the list in view on a phone: show the details once you start adding. */
-  .add[data-open=false] :is(.kinds, .fields, .hint) { display: none; }
+  .add[data-open=false] :is(.kinds, .fields, .hint, .understood) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
