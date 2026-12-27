@@ -26,6 +26,10 @@ function useNow() {
   return now.split(" ");
 }
 
+/** Opens the iPhone app's reminder settings. Only there inside that app. */
+const remindersButton = () =>
+  (window as { webkit?: { messageHandlers?: { reminders?: { postMessage: (message: null) => void } } } }).webkit?.messageHandlers?.reminders;
+
 /** The iPhone widget links to ?view=week, ?view=month, or ?day=2026-12-31 with an optional &task=id. */
 function readLink(today: string): { view: View; day: string; task: string | null } {
   const q = new URLSearchParams(location.search);
@@ -275,6 +279,7 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
   }
   const week = Array.from({ length: 7 }, (_, i) => addDays(today, i));
   const weekItems = itemsBetween(week[0], week[6]);
+  const reminders = remindersButton();
   const edited = tasks.find((t) => t.id === editing);
 
   if (!data) {
@@ -292,6 +297,7 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
         <div className="wrap">
           <div className="top">
             <h1>{toDate(today).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</h1>
+            {reminders && <button className="plain end" onClick={() => reminders.postMessage(null)}>Reminders</button>}
             {email && <button className="plain" title={email} onClick={() => supabase?.auth.signOut({ scope: "local" })}>Sign out</button>}
           </div>
           <div className="week">

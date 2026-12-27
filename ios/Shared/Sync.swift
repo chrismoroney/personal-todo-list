@@ -1,4 +1,5 @@
 import Foundation
+import WidgetKit
 
 /// A task checked off, or reopened, in a widget. Kept on this phone until the database has it.
 struct Change: Codable, Identifiable {
@@ -104,6 +105,7 @@ actor Sync {
             snapshot.savedAt = start
             snapshot.save()
             Freshness.offline = false
+            await Reminders.update()
             return snapshot
         } catch {
             Freshness.offline = true
@@ -129,6 +131,19 @@ actor Sync {
             }
             Change.remove(change)
         }
+    }
+
+    /// Downloads once, then has every widget redraw with the result.
+    nonisolated static func refreshAll() async {
+        do {
+            _ = try await shared.refresh()
+            Freshness.useSaved()
+        } catch APIError.signInNeeded {
+            Freshness.expire()
+        } catch {
+            Freshness.useSaved()
+        }
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     /// Runs after a widget has already redrawn. If iOS stops it early, the next refresh picks up what's left.

@@ -8,6 +8,8 @@ struct PlannerPage: View {
     var onSignOut: () -> Void
     /// A task or label was saved in the planner.
     var onChange: () -> Void
+    /// The planner's Reminders button.
+    var onReminders: () -> Void
     @State private var failed = false
     @State private var attempt = 0
 
@@ -21,7 +23,7 @@ struct PlannerPage: View {
                 Button("Try again") { failed = false; attempt += 1 }.buttonStyle(.borderedProminent)
             }
         } else {
-            WebView(page: page, session: session, onSignOut: onSignOut, onChange: onChange, onFail: { failed = true }).id(attempt)
+            WebView(page: page, session: session, onSignOut: onSignOut, onChange: onChange, onReminders: onReminders, onFail: { failed = true }).id(attempt)
         }
     }
 }
@@ -31,13 +33,14 @@ private struct WebView: UIViewRepresentable {
     var session: Data?
     var onSignOut: () -> Void
     var onChange: () -> Void
+    var onReminders: () -> Void
     var onFail: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
-        for name in ["signedOut", "changed"] { config.userContentController.add(context.coordinator, name: name) }
+        for name in ["signedOut", "changed", "reminders"] { config.userContentController.add(context.coordinator, name: name) }
         config.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = context.coordinator
@@ -99,6 +102,7 @@ private struct WebView: UIViewRepresentable {
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
             if message.name == "signedOut" { return parent.onSignOut() }
+            if message.name == "reminders" { return parent.onReminders() }
             // One refresh for several saves in a row.
             changed?.cancel()
             changed = Task { [parent] in
