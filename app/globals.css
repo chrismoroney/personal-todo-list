@@ -75,10 +75,21 @@ nav button { border-radius: 0; border-bottom: 3px solid transparent; font-weight
 nav button[aria-current] { color: var(--ink); border-color: var(--ink); }
 nav small { margin-left: 6px; font-size: 14px; font-weight: 500; }
 .bar input { max-width: 220px; margin-bottom: 6px; }
-.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 14px 24px; }
+.filters { margin-block: 14px 24px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chips button { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 22px; }
-.chips button[aria-pressed=true] { background: var(--act); color: var(--act-ink); border-color: var(--act); }
-.chips .split { width: 1px; margin-block: 8px; background: var(--line); }
+.chips :is(.on, [aria-pressed=true]) { background: var(--act); color: var(--act-ink); border-color: var(--act); }
+.chips :is(.on, [aria-pressed=true]) .ev { background: currentColor; }
+.chips :is(.on, [aria-pressed=true]) .ring { border-color: currentColor; }
+.chips [aria-expanded=true] { border-color: var(--ink); }
+.arrow { width: 8px; height: 8px; margin: -4px 2px 0; border: solid; border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .25s, margin .25s; }
+[aria-expanded=true] > .arrow { margin-top: 4px; transform: rotate(225deg); }
+/* Slides open to the height of its choices. */
+.fold { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .25s ease-out, opacity .25s; }
+.fold[inert] { grid-template-rows: 0fr; opacity: 0; }
+/* Reaches past the edges so focus outlines aren't cut off. */
+.fold > div { overflow: hidden; margin-inline: -6px; }
+.fold .chips { padding: 12px 6px 6px; }
 .chips .edit { border-color: transparent; color: var(--soft); text-decoration: underline; text-underline-offset: 3px; }
 
 h2 { font-size: 26px; line-height: 1.15; }
