@@ -7,6 +7,7 @@ import type { Kind, Label, Task } from "@/lib/types";
 import { usePlanner } from "@/lib/usePlanner";
 import { Calendar, Dots, isEvent, tally, type Item } from "./Calendar";
 import { EditLabels, EditTask } from "./Dialogs";
+import { Filters } from "./Filters";
 import { Fields, KindSwitch, PRIORITIES, REPEATS, type Details } from "./Fields";
 
 type View = "today" | "week" | "month" | "upcoming" | "all" | "done" | "day";
@@ -364,17 +365,7 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
           <input id="search" type="search" aria-label="Search events and to-dos" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
 
-        <div className="chips" role="group" aria-label="Filter">
-          <button aria-pressed={only === "event"} onClick={() => setOnly(only === "event" ? null : "event")}><i className="ev" />Events</button>
-          <button aria-pressed={only === "task"} onClick={() => setOnly(only === "task" ? null : "task")}><i className="ring" />To-dos</button>
-          <span className="split" />
-          {labels.map((l) => (
-            <button key={l.id} aria-pressed={filter === l.id} onClick={() => setFilter(filter === l.id ? null : l.id)}>
-              <i style={{ background: l.color }} />{l.name}
-            </button>
-          ))}
-          <button className="edit" onClick={() => setManaging(true)}>Edit labels</button>
-        </div>
+        <Filters kind={only} label={filter} labels={labels} onKind={setOnly} onLabel={setFilter} onEditLabels={() => setManaging(true)} />
 
         {calendar && !q ? (
           <div className="calbox">
