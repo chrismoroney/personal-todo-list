@@ -37,6 +37,7 @@ header { background: var(--brand); color: var(--brand-ink); padding-block: 24px 
 header :focus-visible { outline-color: #fff; }
 .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
 h1 { font-size: clamp(28px, 6vw, 44px); line-height: 1.05; font-weight: 750; letter-spacing: -.02em; }
+.top .end { margin-left: auto; }
 .plain { flex: none; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 header .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 header .week button { display: grid; justify-items: center; align-content: center; padding: 8px 0; min-height: 84px; font-size: 14px; }
@@ -173,6 +174,8 @@ dialog .newlabel { display: flex; gap: 8px; margin-block: 14px 8px; }
   nav small { display: none; }
   .calbar h2 { font-size: 21px; }
   header .week { gap: 2px; }
+  .top { gap: 6px; }
+  .top .plain { padding-inline: 6px; }
   /* A month shows dots, and the whole day is the button. */
   .cal.month .cell { min-height: 58px; padding: 2px; }
   .cal.month :is(ul, .more) { display: none; }

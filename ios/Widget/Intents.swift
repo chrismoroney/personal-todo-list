@@ -1,5 +1,4 @@
 import AppIntents
-import WidgetKit
 
 /// Tap a day to see its tasks in the widget. Tap it again to go back to the whole week or month.
 struct SelectDay: AppIntent {
@@ -75,7 +74,7 @@ struct SetDone: AppIntent {
         Freshness.expire()
         Freshness.useSaved()
         // The widget redraws as soon as this returns, and the database catches up behind it.
-        Sync.inBackground { await refreshAll() }
+        Sync.inBackground { await Sync.refreshAll() }
         return .result()
     }
 }
@@ -86,20 +85,7 @@ struct Refresh: AppIntent {
 
     func perform() async throws -> some IntentResult {
         Freshness.expire()
-        await refreshAll()
+        await Sync.refreshAll()
         return .result()
     }
-}
-
-/// Downloads once, then has every widget redraw with the result.
-private func refreshAll() async {
-    do {
-        _ = try await Sync.shared.refresh()
-        Freshness.useSaved()
-    } catch APIError.signInNeeded {
-        Freshness.expire()
-    } catch {
-        Freshness.useSaved()
-    }
-    WidgetCenter.shared.reloadAllTimelines()
 }

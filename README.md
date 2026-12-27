@@ -58,6 +58,16 @@ The `ios` folder has an iPhone app with Day, Week and Month widgets that work ri
 
 Widgets can't scroll, so the arrows under a long list page through it. A task you check off without a connection is kept on your phone, marked with a crossed-out cloud, and saved the next time the widget refreshes. Widgets ask for new tasks about every 30 minutes, and right after you change something in the app. If a widget shows a time next to the refresh button, its tasks are from then.
 
+### Reminders
+
+The app offers reminders when you first open it. After that, tap **Reminders** at the top of the planner to change them. You can get:
+
+- a reminder before each event that has a time, one hour ahead unless you change it
+- one list at 8 PM of the next day's events, including all-day ones
+- a reminder when a to-do with a time is due
+
+Your iPhone keeps the next 60 reminders, so they arrive without a connection. They update when you open or change something in the app, and each time a widget refreshes. Keep a widget on your Home Screen so that appointments added from email or on your computer get reminders without opening the app. One added after its reminder time has passed doesn't get that reminder.
+
 With a free Apple account the app stops opening after 7 days. Press Run again to renew it. A paid developer account lasts a year.
 
 If you fork this, change `io.github.chrismoroney.todo` to your own identifier throughout the `ios` folder.
@@ -118,7 +128,7 @@ To cut it off, delete the row in `private.import_keys`.
 | `lib/store.ts` | Reading and writing, for both Supabase and demo mode |
 | `lib/dates.ts`, `lib/parse.ts` | Repeat rules, calendar dates and quick add |
 | `widget/scriptable.js` | The iPhone widget |
-| `ios/` | The iPhone app and its widgets |
+| `ios/` | The iPhone app, its widgets and reminders |
 | `supabase/schema.sql` | Tables and access rules |
 | `email-check/` | What the scheduled email check does, and how it reaches the list |
 
