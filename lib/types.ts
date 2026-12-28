@@ -19,5 +19,11 @@ export type Task = {
   repeat_day: number | null;
   repeat_from: string | null;
   completed_at: string | null;
+  /** Set on a busy time from the work calendar. One date of a repeating meeting ends in #20270106. */
+  work_id: string | null;
   created_at: string;
 };
+
+/** The connected work calendar. Its link stays in the database and isn't sent back here. */
+export type WorkCalendar = { name: string; all_day: boolean; checked_at: string; problem: string | null };
+export type WorkSettings = { url?: string; name: string; all_day: boolean };

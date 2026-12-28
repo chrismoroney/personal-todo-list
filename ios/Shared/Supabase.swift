@@ -121,6 +121,20 @@ enum Supabase {
         }
     }
 
+    /// Asks the planner's site to bring in busy times from a connected work calendar, so they stay current
+    /// while the app is closed. If it fails, the ones from last time are still there.
+    static func checkWork() async {
+        guard let url = URL(string: Settings.siteURL + "/api/work") else { return }
+        _ = try? await signedIn { token in
+            var r = URLRequest(url: url, timeoutInterval: 10)
+            r.httpMethod = "POST"
+            r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            r.httpBody = try JSONSerialization.data(withJSONObject: ["zone": TimeZone.current.identifier])
+            _ = try await URLSession.shared.data(for: r)
+        }
+    }
+
     /// Same steps as the planner: a repeating task gets its next date first, so a dropped connection can't end the repeat.
     /// Every step can be repeated, so a change that stopped halfway can be tried again.
     static func setDone(_ change: Change) async throws {

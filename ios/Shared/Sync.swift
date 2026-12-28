@@ -101,6 +101,11 @@ actor Sync {
     private static func run(_ start: Date) async throws -> Snapshot {
         do {
             try await saveChanges()
+            // Checking off a task shouldn't wait for this, so only now and then.
+            if !Freshness.isRecent(Shared.defaults.object(forKey: "work") as? Date, 20 * 60) {
+                Shared.defaults.set(Date(), forKey: "work")
+                await Supabase.checkWork()
+            }
             var snapshot = try await Supabase.loadTasks()
             snapshot.savedAt = start
             snapshot.save()

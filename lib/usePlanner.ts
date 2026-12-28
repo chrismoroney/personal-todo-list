@@ -51,5 +51,21 @@ export function usePlanner(store: Store) {
     return () => document.removeEventListener("visibilitychange", onShow);
   }, [reload]);
 
+  // Busy times from work: when the planner opens or comes back into view, and while it stays open.
+  // The server skips it if they were just checked.
+  const connected = !!data?.work;
+  useEffect(() => {
+    if (!connected) return;
+    const check = () => {
+      if (document.visibilityState !== "visible") return;
+      // If this fails, the next one may not, and the events from last time are still there.
+      store.checkWork?.().then((changed) => { if (changed) reload(); }, () => {});
+    };
+    check();
+    const timer = setInterval(check, 16 * 60_000);
+    document.addEventListener("visibilitychange", check);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", check); };
+  }, [store, connected, reload]);
+
   return { data, error, setError, change, reload };
 }

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Label, Task } from "@/lib/types";
 import { Fields, KindSwitch } from "./Fields";
 
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;

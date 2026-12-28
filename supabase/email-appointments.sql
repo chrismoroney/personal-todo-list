@@ -61,6 +61,9 @@ begin
       ) n where n.day >= current_date and (t.repeat <> 'weekdays' or extract(isodow from n.day) < 6)
     ) end as day) d
     where t.user_id = owner and t.completed_at is null and d.day >= current_date - 1
+      -- Work events and the names you gave them aren't the check's business. Written this way so it
+      -- also runs without supabase/work-calendar.sql.
+      and to_jsonb(t) ->> 'work_id' is null
     order by d.day, t.start_time;
 end $$;
 
