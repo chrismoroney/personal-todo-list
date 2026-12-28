@@ -33,6 +33,8 @@ If your database is from before tasks had times, run [`supabase/add-times.sql`](
 
 If it's from before events and to-dos were separate, run [`supabase/add-events.sql`](supabase/add-events.sql) once, also before you put the new version online. Appointments that the email check added become events. If you use the email check, then run all of [`supabase/email-appointments.sql`](supabase/email-appointments.sql) again, which keeps your keys. Update the Scriptable widget or iPhone app too, or they'll show past events as overdue.
 
+Then run all of [`supabase/work-calendar.sql`](supabase/work-calendar.sql), for new and existing databases alike. The planner needs it even if you don't connect a work calendar. On an existing database, run it before you put the new version online.
+
 ## Put it online
 
 1. Push this repo to GitHub.
@@ -130,6 +132,20 @@ To include text messages, make an automation in the iPhone's Shortcuts app for m
 
 To cut it off, delete the row in `private.import_keys`.
 
+## Work calendar
+
+The planner can show when you're busy in Outlook as events with the Work label. Check that your company allows it first.
+
+1. In Outlook on the web, go to **Settings > Calendar > Shared calendars**. Share the calendar with your personal email as **Can view when I'm busy**, or publish it if you have that option.
+2. Copy the calendar's link, which ends in `.ics`. Treat it like a password: anyone who has it can see when you're busy.
+3. At the bottom of the planner, select **Connect your work calendar** and paste it there.
+
+Only times marked busy come in. Free, tentative and away times are left out, and so are all-day ones unless you ask for them. The planner never keeps the titles in the file, and nothing in Outlook changes.
+
+Each time is called "Work meeting", or whatever you choose. Select one to give it your own name, for just that date or every date of a repeating meeting. The name stays when the meeting moves. It's saved in your planner's database, so keep confidential details out of it.
+
+The planner checks for changes when you open it and about every 15 minutes while it's open. The iPhone app and its widgets check too, about every 30 minutes. Outlook can take a few hours to update the link itself. **Work calendar > Disconnect** removes the link, the events and your names for them.
+
 ## Where things are
 
 | Path | What it holds |
@@ -139,8 +155,9 @@ To cut it off, delete the row in `private.import_keys`.
 | `lib/store.ts` | Reading and writing, for both Supabase and demo mode |
 | `lib/dates.ts`, `lib/parse.ts`, `lib/plain.ts` | Repeat rules, calendar dates and quick add |
 | `widget/scriptable.js` | The iPhone widget |
+| `lib/outlook.ts`, `app/api/work/route.ts` | Reading the work calendar and fetching it |
 | `ios/` | The iPhone app, its widgets and reminders |
 | `supabase/schema.sql` | Tables and access rules |
 | `email-check/` | What the scheduled email check does, and how it reaches the list |
 
-Run `npm test` for the repeat, calendar and quick add tests, and `npm run build` to check the whole app.
+Run `npm test` for the repeat, calendar, quick add and work calendar tests, and `npm run build` to check the whole app.

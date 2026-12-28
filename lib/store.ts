@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import type { Label, Task } from "./types.ts";
+import type { Label, Task, WorkCalendar, WorkSettings } from "./types.ts";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -7,7 +7,7 @@ const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 /** Null until both keys are set. The app then runs in demo mode. */
 export const supabase = url && key ? createClient(url, key) : null;
 
-export type Data = { tasks: Task[]; labels: Label[] };
+export type Data = { tasks: Task[]; labels: Label[]; work?: WorkCalendar | null };
 type Row = { id: string };
 
 export interface Store {
@@ -17,9 +17,16 @@ export interface Store {
   insertRepeat(task: Task): Promise<void>;
   patch(table: "tasks" | "labels", id: string, fields: Partial<Task> | Partial<Label>): Promise<void>;
   remove(table: "tasks" | "labels", id: string): Promise<void>;
+  /**
+   * Gets the latest busy times from the work calendar, or connects one. Says whether anything needs loading again.
+   * Not there in demo mode, which has no server to fetch it.
+   */
+  checkWork?(settings?: WorkSettings): Promise<boolean>;
+  renameWork?(workId: string, name: string, everyDate: boolean): Promise<void>;
+  removeWork?(): Promise<void>;
 }
 
-const TASK = "id,kind,title,notes,label_id,due,start_time,end_time,priority,repeat,repeat_day,repeat_from,completed_at,created_at";
+const TASK = "id,kind,title,notes,label_id,due,start_time,end_time,priority,repeat,repeat_day,repeat_from,completed_at,work_id,created_at";
 
 function check(error: { message: string } | null) {
   if (error) throw new Error(error.message);
@@ -37,13 +44,15 @@ export function cloudStore(db: NonNullable<typeof supabase>): Store {
         open.push(...((data ?? []) as Task[]));
         if ((data ?? []).length < 1000) break;
       }
-      const [done, labels] = await Promise.all([
+      const [done, labels, work] = await Promise.all([
         db.from("tasks").select(TASK).not("completed_at", "is", null).order("completed_at", { ascending: false }).limit(200),
         db.from("labels").select("id,name,color,created_at").order("created_at").order("name"),
+        db.from("work_calendars").select("name,all_day,checked_at,problem").maybeSingle(),
       ]);
       check(done.error);
       check(labels.error);
-      return { tasks: [...open, ...((done.data ?? []) as Task[])], labels: (labels.data ?? []) as Label[] };
+      check(work.error);
+      return { tasks: [...open, ...((done.data ?? []) as Task[])], labels: (labels.data ?? []) as Label[], work: work.data as WorkCalendar | null };
     },
     async insert(table, row) {
       check((await db.from(table).insert(row as never)).error);
@@ -56,6 +65,23 @@ export function cloudStore(db: NonNullable<typeof supabase>): Store {
     },
     async remove(table, id) {
       check((await db.from(table).delete().eq("id", id)).error);
+    },
+    async checkWork(settings) {
+      const { data } = await db.auth.getSession();
+      const response = await fetch("/api/work", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${data.session?.access_token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ zone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...settings }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error ?? "Couldn't reach the server. Try again in a moment.");
+      return !!result.changed;
+    },
+    async renameWork(workId, name, everyDate) {
+      check((await db.rpc("rename_work", { block: workId, new_name: name, every_date: everyDate })).error);
+    },
+    async removeWork() {
+      check((await db.rpc("remove_work_calendar")).error);
     },
   };
 }

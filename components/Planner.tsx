@@ -8,6 +8,7 @@ import { usePlanner } from "@/lib/usePlanner";
 import { Calendar, Dots, isEvent, tally, type Item } from "./Calendar";
 import { EditLabels, EditTask } from "./Dialogs";
 import { Filters } from "./Filters";
+import { NameWork, WorkSetup } from "./Work";
 import { Fields, KindSwitch, PRIORITIES, REPEATS, type Details } from "./Fields";
 
 type View = "today" | "week" | "month" | "upcoming" | "all" | "done" | "day";
@@ -75,6 +76,7 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
   const [plain, setPlain] = useState(true);
   const [editing, setEditing] = useState<string | null>(link.task);
   const [managing, setManaging] = useState(false);
+  const [workOpen, setWorkOpen] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);
   const [adding, setAdding] = useState(false);
   const addBox = useRef<HTMLInputElement>(null);
@@ -154,7 +156,7 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
     const when = timing(v.due ?? (event ? today : null), v.start_time, v.end_time, today);
     const task: Task = {
       id: crypto.randomUUID(), kind: v.kind, title: newTitle.slice(0, 500), notes: "", label_id: v.label_id, priority: event ? 0 : v.priority,
-      ...when, ...schedule(when.due, v.repeat, today), repeat_from: null, completed_at: null, created_at: new Date().toISOString(),
+      ...when, ...schedule(when.due, v.repeat, today), repeat_from: null, completed_at: null, work_id: null, created_at: new Date().toISOString(),
     };
     putTask(task);
     type("");
@@ -198,10 +200,18 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
   const todos = open.filter((t) => wanted(t) && !isEvent(t));
   const events = open.filter((t) => wanted(t) && isEvent(t) && t.due);
   /** Each event on its next day from a date on. Ones that are over drop out. */
-  const eventsFrom = (from: string) => events.flatMap((t) => {
-    const due = nextEventDay(t.due!, t.repeat, t.repeat_day, from);
-    return due ? [{ ...t, due }] : [];
-  }).sort(byDay);
+  const eventsFrom = (from: string) => {
+    const seen = new Set<string>();
+    return events.flatMap((t) => {
+      const due = nextEventDay(t.due!, t.repeat, t.repeat_day, from);
+      return due ? [{ ...t, due }] : [];
+    }).sort(byDay).filter((t) => {
+      // A repeating work meeting is saved once for each date, so keep only its next one.
+      const series = t.work_id?.split("#")[0];
+      if (!series) return true;
+      return !seen.has(series) && !!seen.add(series);
+    });
+  };
   const ahead = eventsFrom(today);
   const eventsToday = ahead.filter((t) => t.due === today);
   const finished = tasks.filter((t) => t.completed_at && wanted(t)).sort((a, b) => b.completed_at!.localeCompare(a.completed_at!));
@@ -228,7 +238,7 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
   if (q) {
     const hit = (t: Task) => `${t.title}\n${t.notes}`.toLowerCase().includes(q);
     heading = "Search results";
-    const past = events.filter((t) => !ahead.some((a) => a.id === t.id)).reverse();
+    const past = events.filter((t) => t.due! < today && !ahead.some((a) => a.id === t.id)).reverse();
     groups = [
       { title: "Events", tasks: ahead.filter(hit) },
       { title: "To-dos", tasks: todos.filter(hit) },
@@ -392,9 +402,31 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
           </section>
         ))}
         {view === "done" && !q && groups.length > 0 && <p className="hint">Shows your 200 most recent.</p>}
+        {store.checkWork && (
+          <p className="foot">
+            <button className="plain" onClick={() => setWorkOpen(true)}>{!data.work ? "Connect your work calendar" : data.work.problem ? "Work calendar needs a look" : "Work calendar"}</button>
+          </p>
+        )}
       </main>
 
-      {edited && (
+      {edited?.work_id && (
+        <NameWork key={edited.id} task={edited} usual={data.work?.name ?? ""} today={today} onClose={() => setEditing(null)}
+          onSave={(name, everyDate) => {
+            const series = edited.work_id!.split("#")[0];
+            const named = (t: Task) => (everyDate ? t.work_id?.split("#")[0] === series : t.id === edited.id);
+            // Without a name it goes back to one only the database knows, so load that.
+            change((d) => (name ? { ...d, tasks: d.tasks.map((t) => (named(t) ? { ...t, title: name } : t)) } : d),
+              () => store.renameWork!(edited.work_id!, name, everyDate));
+            if (!name) reload();
+            setEditing(null);
+          }} />
+      )}
+      {workOpen && (
+        <WorkSetup work={data.work ?? null} onClose={() => setWorkOpen(false)}
+          onSave={async (settings) => { await store.checkWork!(settings); reload(); setToast({ text: data.work ? "Work calendar updated" : "Work calendar connected" }); }}
+          onRemove={async () => { await store.removeWork!(); reload(); setToast({ text: "Work calendar removed" }); }} />
+      )}
+      {edited && !edited.work_id && (
         <EditTask key={edited.id} task={edited} labels={labels} onClose={() => setEditing(null)} onDelete={() => remove(edited)}
           onToggle={() => { toggle(edited); setEditing(null); }}
           onSave={(f) => {
@@ -415,6 +447,7 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
             if (filter === id) setFilter(null);
             setPicked({});
             change((d) => ({
+              ...d,
               labels: d.labels.filter((l) => l.id !== id),
               tasks: d.tasks.map((t) => (t.label_id === id ? { ...t, label_id: null } : t)),
             }), () => store.remove("labels", id));
