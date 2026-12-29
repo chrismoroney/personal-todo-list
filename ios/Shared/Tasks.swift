@@ -12,6 +12,8 @@ struct TodoTask: Codable, Hashable, Identifiable {
     var due: String?
     /// HH:MM on a 24-hour clock.
     var start_time: String?
+    /// Minutes before start_time to be reminded, 0 for at the time. Nil goes by the Reminders screen.
+    var remind_before: Int?
     var priority = 0
     var `repeat` = "none"
     var repeat_day: Int?

@@ -105,7 +105,7 @@ enum Supabase {
         }
     }
 
-    private static let fields = "id,kind,title,due,start_time,priority,repeat,repeat_day,repeat_from,completed_at,created_at,labels(color)"
+    private static let fields = "id,kind,title,due,start_time,remind_before,priority,repeat,repeat_day,repeat_from,completed_at,created_at,labels(color)"
 
     /// Open tasks with a date, and the 200 most recently finished, like the planner.
     static func loadTasks() async throws -> Snapshot {
@@ -142,7 +142,7 @@ enum Supabase {
             let id = change.task
             let match = ["id": "eq.\(id)"]
             let found = try await data(token, "GET", match.merging(
-                ["select": "id,title,notes,label_id,due,start_time,end_time,priority,repeat,repeat_day,completed_at"]) { a, _ in a })
+                ["select": "id,title,notes,label_id,due,start_time,end_time,priority,repeat,repeat_day,remind_before,completed_at"]) { a, _ in a })
             // Gone.
             guard let row = (try JSONSerialization.jsonObject(with: found) as? [[String: Any]])?.first else { return }
             let isDone = row["completed_at"] is String

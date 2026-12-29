@@ -9,7 +9,7 @@ import { Calendar, Dots, isEvent, tally, type Item } from "./Calendar";
 import { EditLabels, EditTask } from "./Dialogs";
 import { Filters } from "./Filters";
 import { NameWork, WorkSetup } from "./Work";
-import { Fields, KindSwitch, PRIORITIES, REPEATS, type Details } from "./Fields";
+import { Fields, KindSwitch, PRIORITIES, REPEATS, reminderName, type Details } from "./Fields";
 
 type View = "today" | "week" | "month" | "upcoming" | "all" | "done" | "day";
 type Group = { title: string; tasks: Task[]; late?: boolean; later?: boolean };
@@ -56,9 +56,9 @@ function schedule(due: string | null, repeat: Task["repeat"], today: string) {
   return { due: day, repeat, repeat_day: anchored && day ? toDate(day).getDate() : null };
 }
 
-/** A time needs a date, and an end has to come after its start. */
-function timing(due: string | null, start: string | null, end: string | null, today: string) {
-  return { due: start ? due ?? today : due, start_time: start, end_time: start && end && end > start ? end : null };
+/** A time needs a date, an end has to come after its start, and a reminder needs a time to count back from. */
+function timing(due: string | null, start: string | null, end: string | null, remind: number | null, today: string) {
+  return { due: start ? due ?? today : due, start_time: start, end_time: start && end && end > start ? end : null, remind_before: start ? remind : null };
 }
 
 export function Planner({ store, email, demo }: { store: Store; email?: string; demo: boolean }) {
@@ -122,6 +122,7 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
     end_time: null,
     priority: 0,
     repeat: "none",
+    remind_before: null,
   };
   // What's picked by hand wins over what's typed.
   const details: Details = { ...defaults, ...typed, ...picked, kind };
@@ -131,6 +132,7 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
     details.due || details.start_time ? friendlyDay(details.due ?? today, today) : "",
     details.start_time && friendlyTime(details.start_time, details.end_time),
     details.repeat !== "none" && REPEATS[details.repeat],
+    details.start_time && details.remind_before !== null && `reminder ${reminderName(details.remind_before).toLowerCase()}`,
     labelOf.get(details.label_id ?? "")?.name,
     kind === "task" && details.priority > 0 && `${PRIORITIES[details.priority]} priority`,
   ].filter(Boolean).join(", ");
@@ -153,7 +155,7 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
     if (!newTitle) return addBox.current?.focus();
     const v = details;
     const event = v.kind === "event";
-    const when = timing(v.due ?? (event ? today : null), v.start_time, v.end_time, today);
+    const when = timing(v.due ?? (event ? today : null), v.start_time, v.end_time, v.remind_before, today);
     const task: Task = {
       id: crypto.randomUUID(), kind: v.kind, title: newTitle.slice(0, 500), notes: "", label_id: v.label_id, priority: event ? 0 : v.priority,
       ...when, ...schedule(when.due, v.repeat, today), repeat_from: null, completed_at: null, work_id: null, created_at: new Date().toISOString(),
@@ -430,7 +432,7 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
         <EditTask key={edited.id} task={edited} labels={labels} onClose={() => setEditing(null)} onDelete={() => remove(edited)}
           onToggle={() => { toggle(edited); setEditing(null); }}
           onSave={(f) => {
-            const next = { ...f, ...timing(f.due ?? (f.kind === "event" ? today : null), f.start_time ?? null, f.end_time ?? null, today) };
+            const next = { ...f, ...timing(f.due ?? (f.kind === "event" ? today : null), f.start_time ?? null, f.end_time ?? null, f.remind_before ?? null, today) };
             const moved = next.due !== edited.due || f.repeat !== edited.repeat;
             patchTask(edited.id, moved ? { ...next, ...schedule(next.due, f.repeat ?? "none", today) } : next);
             setEditing(null);

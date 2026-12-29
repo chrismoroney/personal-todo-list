@@ -59,7 +59,7 @@ function nextDue(due, repeat, today, anchor) {
       const month = d.getMonth() + (repeat === "yearly" ? 12 : 1);
       const last = new Date(d.getFullYear(), month + 1, 0).getDate();
       next = toDay(new Date(d.getFullYear(), month, Math.min(anchor, last)));
-    } else next = addDays(next, repeat === "weekly" ? 7 : 1);
+    } else next = addDays(next, repeat === "weekly" ? 7 : repeat === "biweekly" ? 14 : 1);
   } while (next <= today || (repeat === "weekdays" && [0, 6].includes(toDate(next).getDay())));
   return next;
 }

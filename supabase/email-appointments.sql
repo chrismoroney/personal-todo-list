@@ -55,7 +55,7 @@ begin
     -- A repeating event keeps its first date, so work out the next one.
     cross join lateral (select case when t.kind = 'task' or t.repeat = 'none' or t.due >= current_date - 1 then t.due else (
       select min(n.day) from (
-        select (t.due + k * case t.repeat when 'weekly' then interval '7 days' when 'monthly' then interval '1 month'
+        select (t.due + k * case t.repeat when 'weekly' then interval '7 days' when 'biweekly' then interval '14 days' when 'monthly' then interval '1 month'
           when 'yearly' then interval '1 year' else interval '1 day' end)::date as day
         from generate_series(1, current_date - t.due + 3) k
       ) n where n.day >= current_date and (t.repeat <> 'weekdays' or extract(isodow from n.day) < 6)

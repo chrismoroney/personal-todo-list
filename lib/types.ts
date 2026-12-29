@@ -1,4 +1,4 @@
-export type Repeat = "none" | "daily" | "weekdays" | "weekly" | "monthly" | "yearly";
+export type Repeat = "none" | "daily" | "weekdays" | "weekly" | "biweekly" | "monthly" | "yearly";
 
 /** A to-do waits until it's checked off. An event happens on its date and then is simply past. */
 export type Kind = "task" | "event";
@@ -19,6 +19,8 @@ export type Task = {
   repeat_day: number | null;
   repeat_from: string | null;
   completed_at: string | null;
+  /** Minutes before start_time that the iPhone app reminds you, 0 for at the time. Null goes by the app's own setting. */
+  remind_before: number | null;
   /** Set on a busy time from the work calendar. One date of a repeating meeting ends in #20270106. */
   work_id: string | null;
   created_at: string;
