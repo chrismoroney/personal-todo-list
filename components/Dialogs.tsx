@@ -32,8 +32,8 @@ export function EditTask({ task, labels, onSave, onToggle, onDelete, onClose }: 
         e.preventDefault();
         const title = draft.title.trim();
         if (!title) return;
-        const { kind, notes, label_id, due, start_time, end_time, priority, repeat } = draft;
-        onSave({ kind, title, notes, label_id, due, start_time, end_time, priority: event ? 0 : priority, repeat });
+        const { kind, notes, label_id, due, start_time, end_time, priority, repeat, remind_before } = draft;
+        onSave({ kind, title, notes, label_id, due, start_time, end_time, priority: event ? 0 : priority, repeat, remind_before });
       }}>
         {!task.completed_at && <KindSwitch id="edit" value={draft.kind ?? "task"} onChange={(kind) => set({ kind })} />}
         <label>{event ? "Event" : "To-do"}<input id="edit-title" value={draft.title} maxLength={500} required onChange={(e) => set({ title: e.target.value })} /></label>

@@ -33,14 +33,14 @@ struct RemindersView: View {
                 } header: {
                     Text("Events")
                 } footer: {
-                    Text("The evening before, you get one list of the next day's events at \(Day.clock("20:00") ?? "8 PM"). All-day events are only in that list.")
+                    Text("The evening before, you get one list of the next day's events at \(Day.clock("20:00") ?? "8 PM"). All-day events are only in that list. An event's own reminder, set in its edit window, wins over this.")
                 }
                 Section {
                     Toggle("To-dos with a time", isOn: $settings.todos)
                 } header: {
                     Text("To-dos")
                 } footer: {
-                    Text("Reminds you at the time a to-do is due.")
+                    Text("Reminds you at the time a to-do is due. A to-do's own reminder, set in its edit window, wins over this.")
                 }
             }
             .navigationTitle("Reminders")

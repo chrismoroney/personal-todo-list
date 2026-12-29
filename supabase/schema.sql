@@ -25,13 +25,15 @@ create table public.tasks (
   end_time text check (end_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'),
   priority smallint not null default 0 check (priority between 0 and 3),
   repeat text not null default 'none'
-    check (repeat in ('none', 'daily', 'weekdays', 'weekly', 'monthly', 'yearly')),
+    check (repeat in ('none', 'daily', 'weekdays', 'weekly', 'biweekly', 'monthly', 'yearly')),
   -- Day of the month a monthly or yearly task is anchored to, so the 31st survives February
   -- and February 29 comes back in leap years.
   repeat_day smallint check (repeat_day between 1 and 31),
   -- The finished task this one follows. Unique, so a repeat is never created twice.
   repeat_from uuid unique references public.tasks (id) on delete set null,
   completed_at timestamptz,
+  -- Minutes before start_time that the iPhone app reminds you, 0 for at the time. Null goes by the app's own setting.
+  remind_before smallint check (remind_before between 0 and 10080),
   created_at timestamptz not null default now(),
   check (repeat = 'none' or due is not null),
   constraint tasks_time_needs_day check (start_time is null or due is not null),

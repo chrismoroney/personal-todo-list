@@ -23,7 +23,7 @@ const LEAD = "((?:due\\s+)?(?:on|by)\\s+|due\\s+)?";
 /** Marks where a phrase was taken out. */
 const GONE = "\u0001";
 /** What can follow a number that's a time or date. "At 3 with Sam" can be a time, and "at 3 shops" can't. */
-const TAIL = `(?=\\s*(?:$|${GONE})|\\s*[,.;)]|\\s+(?:on|at|by|due|with|for|from|in|every|each|next|this|today|tonight|tomorrow|tmrw?|daily|weekly|monthly|yearly|noon|${DAY}|${MONTH}|\\d{1,2}(?::\\d\\d|\\s?[ap]m|\\s?(?:-|–|to)\\s?\\d))\\b)`;
+const TAIL = `(?=\\s*(?:$|${GONE})|\\s*[,.;)]|\\s+(?:on|at|by|due|with|for|from|in|every|each|next|this|today|tonight|tomorrow|tmrw?|daily|weekly|biweekly|fortnightly|monthly|yearly|noon|${DAY}|${MONTH}|\\d{1,2}(?::\\d\\d|\\s?[ap]m|\\s?(?:-|–|to)\\s?\\d))\\b)`;
 
 const DOING = /^(?:call|phone|text|email|message|reply|send|mail|buy|order|pay|pick|drop|get|grab|return|bring|take|clean|wash|fix|submit|finish|start|write|read|review|check|cancel|renew|book|schedule|make|do|water|feed|print|sign|file|update|prepare|pack|ask|tell|remember|remind|turn|put|set|move|study|practice|cook|vacuum|mow|walk|post|upload|download|register|apply|confirm)\b/i;
 const LATE = /\b(?:dinner|supper|drinks|movie|concert|party|show|tonight|night|evening)\b/i;
@@ -66,7 +66,8 @@ export function readPlain(text: string, today: string, has: { due?: boolean; tim
   // "Monday and Wednesday" or "Friday to Sunday" is more than one date, which a task can't have.
   const many = new RegExp(`\\b${DAY}s?\\s*(?:,|and|&|or|-|–|to|through|thru)\\s*(?:and\\s+)?${DAY}s?\\b`, "i").test(text);
   if (!has.due) {
-    if (!many) take(`(?:every|each)\\s+(${DAY})(?:\\s+(${PART}))?${END}`, (m) => { repeat = "weekly"; part = m[2]; return set(coming(m[1])); })
+    if (!many) take(`(?:every|each)\\s+(?:other|second|2nd)\\s+(${DAY})(?:\\s+(${PART}))?${END}`, (m) => { repeat = "biweekly"; part = m[2]; return set(coming(m[1])); })
+      || take(`(?:every|each)\\s+(${DAY})(?:\\s+(${PART}))?${END}`, (m) => { repeat = "weekly"; part = m[2]; return set(coming(m[1])); })
       || take(`on\\s+(${FULL_DAY})s${END}`, (m) => { repeat = "weekly"; return set(coming(m[1])); });
     if (!repeat) take(`(?:every|each)\\s+(${MONTH})\\s+(\\d{1,2})(?:st|nd|rd|th)?${END}`, (m) => {
       const day = dated(monthOf(m[1]), Number(m[2]));
@@ -74,13 +75,17 @@ export function readPlain(text: string, today: string, has: { due?: boolean; tim
       return set(day);
     });
   }
+  if (!repeat) take(`(?:every|each)\\s+(?:other|second|2|two)\\s+weeks?${END}`, () => { repeat = "biweekly"; return ""; });
   // "The 1st of every month" is read with the dates.
   if (!repeat) take(`(?<!\\bof\\s+)(?:every|each)\\s+(day|weekday|week|month|year|${PART})${END}`, (m) => {
     repeat = m[1] === "weekday" ? "weekdays" : m[1] === "week" ? "weekly" : m[1] === "month" ? "monthly" : m[1] === "year" ? "yearly" : "daily";
     if (repeat === "daily" && m[1] !== "day") part = m[1];
     return "";
   });
-  if (!repeat) take(`(daily|weekly|monthly|yearly|annually)${TAIL}`, (m) => { repeat = m[1] === "annually" ? "yearly" : m[1] as Repeat; return ""; });
+  if (!repeat) take(`(daily|weekly|biweekly|fortnightly|monthly|yearly|annually)${TAIL}`, (m) => {
+    repeat = m[1] === "annually" ? "yearly" : m[1] === "fortnightly" ? "biweekly" : m[1] as Repeat;
+    return "";
+  });
 
   if (!has.due && !due) {
     const weekdayFirst = `(?:${DAY},?\\s+)?`;

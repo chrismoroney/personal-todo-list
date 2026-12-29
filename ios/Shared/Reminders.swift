@@ -55,11 +55,13 @@ extension Snapshot {
                 guard let time = t.start_time, let start = Day.date(day, at: time) else { continue }
                 let clock = Day.clock(time) ?? time
                 let query = "day=\(day)&task=\(t.id)"
-                if t.isEvent, let lead = settings.lead {
-                    add("event \(t.id) \(day)", Day.calendar.date(byAdding: .minute, value: -lead, to: start), t.title,
-                        lead == 0 ? "Starting now, \(clock)" : "Starts at \(clock)", query)
-                } else if !t.isEvent, settings.todos {
-                    add("todo \(t.id) \(day)", start, t.title, "Due at \(clock)", query)
+                // A reminder set on the task itself wins over the settings here.
+                guard let lead = t.remind_before ?? (t.isEvent ? settings.lead : (settings.todos ? 0 : Int?.none)),
+                      let at = Day.calendar.date(byAdding: .minute, value: -lead, to: start) else { continue }
+                if t.isEvent {
+                    add("event \(t.id) \(day)", at, t.title, lead == 0 ? "Starting now, \(clock)" : "Starts at \(clock)", query)
+                } else {
+                    add("todo \(t.id) \(day)", at, t.title, lead == 0 ? "Due now, \(clock)" : "Due at \(clock)", query)
                 }
             }
         }

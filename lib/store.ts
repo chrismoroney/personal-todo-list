@@ -26,7 +26,7 @@ export interface Store {
   removeWork?(): Promise<void>;
 }
 
-const TASK = "id,kind,title,notes,label_id,due,start_time,end_time,priority,repeat,repeat_day,repeat_from,completed_at,work_id,created_at";
+const TASK = "id,kind,title,notes,label_id,due,start_time,end_time,priority,repeat,repeat_day,repeat_from,completed_at,remind_before,work_id,created_at";
 
 function check(error: { message: string } | null) {
   if (error) throw new Error(error.message);

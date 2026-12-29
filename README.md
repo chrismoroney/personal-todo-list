@@ -33,6 +33,8 @@ If your database is from before tasks had times, run [`supabase/add-times.sql`](
 
 If it's from before events and to-dos were separate, run [`supabase/add-events.sql`](supabase/add-events.sql) once, also before you put the new version online. Appointments that the email check added become events. If you use the email check, then run all of [`supabase/email-appointments.sql`](supabase/email-appointments.sql) again, which keeps your keys. Update the Scriptable widget or iPhone app too, or they'll show past events as overdue.
 
+If it's from before tasks could repeat every 2 weeks or have their own reminder, run [`supabase/add-reminders.sql`](supabase/add-reminders.sql) once, before you put the new version online. If you use the email check, then run all of [`supabase/email-appointments.sql`](supabase/email-appointments.sql) again. Update the Scriptable widget too, or it shows an every-2-weeks task on every day.
+
 Then run all of [`supabase/work-calendar.sql`](supabase/work-calendar.sql), for new and existing databases alike. The planner needs it even if you don't connect a work calendar. On an existing database, run it before you put the new version online.
 
 ## Put it online
@@ -68,6 +70,8 @@ The app offers reminders when you first open it. After that, tap **Reminders** a
 - one list at 8 PM of the next day's events, including all-day ones
 - a reminder when a to-do with a time is due
 
+An event or to-do with a time can also have its own reminder, such as 1 hour before. Pick it under **Reminder** when you add it or in its edit window, on the phone or the computer. It wins over the settings above, so a to-do can remind you an hour ahead while the rest remind you when they're due. The planner's site doesn't send reminders itself, so they come from the app.
+
 Your iPhone keeps the next 60 reminders, so they arrive without a connection. They update when you open or change something in the app, and each time a widget refreshes. Keep a widget on your Home Screen so that appointments added from email or on your computer get reminders without opening the app. One added after its reminder time has passed doesn't get that reminder.
 
 With a free Apple account the app stops opening after 7 days. Press Run again to renew it. A paid developer account lasts a year.
@@ -89,6 +93,7 @@ Type it the way you'd say it, and the date, time and repeat fill themselves in:
 - `Dentist Friday at 3pm`
 - `Lunch with Sam tomorrow 12 to 1`
 - `Pay rent on the 1st of every month`
+- `Set out the bins every other Tuesday at 8:30pm`
 - `Submit report by Jan 8`
 
 The line under the box shows what was understood before you add it. Pick a different date, time or type there and your choice wins. If a word such as "Friday" belongs in the title, select **Keep my words**. Without "am" or "pm" it goes by what's likely, so "at 3" is the afternoon and "dinner at 7" is the evening.

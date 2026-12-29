@@ -73,7 +73,7 @@ enum Day {
 
     /// The next date a repeating task falls on, always after today so missed days don't pile up.
     static func next(after due: String, repeats: String, today: String, anchor: Int?) -> String? {
-        guard ["daily", "weekdays", "weekly", "monthly", "yearly"].contains(repeats) else { return nil }
+        guard ["daily", "weekdays", "weekly", "biweekly", "monthly", "yearly"].contains(repeats) else { return nil }
         let anchor = anchor ?? number(due)
         var next = due
         repeat {
@@ -81,6 +81,7 @@ enum Day {
             case "monthly": next = addMonths(1, to: next, anchor: anchor)
             case "yearly": next = addMonths(12, to: next, anchor: anchor)
             case "weekly": next = add(7, to: next)
+            case "biweekly": next = add(14, to: next)
             default: next = add(1, to: next)
             }
         } while next <= today || (repeats == "weekdays" && [1, 7].contains(weekday(next)))

@@ -13,6 +13,15 @@ test("repeats land on the right day", () => {
   assert.equal(nextDue("2026-12-23", "none", today, null), null);
 });
 
+test("every-2-weeks repeats skip a week, and stay on their weeks when overdue", () => {
+  assert.equal(nextDue("2026-12-29", "biweekly", "2026-12-29", null), "2027-01-12");
+  assert.equal(nextDue("2026-12-29", "biweekly", "2027-01-05", null), "2027-01-12"); // finished a week late
+  assert.equal(nextDue("2026-12-29", "biweekly", "2027-01-12", null), "2027-01-26"); // finished on the next one's day
+  assert.deepEqual(comingRepeats("2026-12-29", "biweekly", "2026-12-29", null, "2026-12-27", "2027-02-06"), ["2027-01-12", "2027-01-26"]);
+  assert.deepEqual(eventDays("2026-12-29", "biweekly", null, "2027-01-01", "2027-01-31"), ["2027-01-12", "2027-01-26"]);
+  assert.equal(nextEventDay("2026-12-29", "biweekly", null, "2027-01-06"), "2027-01-12");
+});
+
 test("overdue repeats skip ahead instead of piling up", () => {
   assert.equal(nextDue("2026-12-01", "daily", today, null), "2026-12-24");
   assert.equal(nextDue("2026-12-01", "weekly", today, null), "2026-12-29");
@@ -162,6 +171,12 @@ test("plain words give repeats", () => reads({
   "Standup every weekday at 9:15am": "Standup | 12-23 | 09:15 | weekdays | event",
   "Pay rent on the 1st of every month": "Pay rent | 01-01 |  | monthly | task",
   "Sam's birthday every March 5": "Sam's birthday | 03-05 |  | yearly | task",
+  "Trash every other Friday": "Trash | 12-25 |  | biweekly | task",
+  "Set out the bins every other Tuesday at 8:30pm": "Set out the bins | 12-29 | 20:30 | biweekly | task",
+  "Yoga every second Thursday at 6": "Yoga | 12-24 | 18:00 | biweekly | event",
+  "Water plants every 2 weeks": "Water plants |  |  | biweekly | task",
+  "Payday every other week": "Payday |  |  | biweekly | task",
+  "Payday fortnightly": "Payday |  |  | biweekly | task",
 }));
 
 test("plain words can be mixed with symbols", () => {
@@ -174,7 +189,7 @@ test("ordinary words that look like dates or times stay in the title", () => {
   for (const s of [
     "Read chapters 3 to 5", "Meet at 10 Downing Street", "Buy 2 lamps at 5 dollars", "Buy 1/2 cup sugar", "Open 24/7", "Buy sun cream", "The cat sat down",
     "Call May", "March for science", "Friday's notes", "Black Friday deals", "Finish before Friday", "Finish before Friday at 5pm", "Write weekly report",
-    "Trash every other Friday", "Gym Monday and Wednesday", "Gym Monday and Wednesday at 6pm", "Trip Jan 5 to 8", "Trip Friday to Sunday", "Water plants every 2 weeks",
+    "Gym Monday and Wednesday", "Gym Monday and Wednesday at 6pm", "Trip Jan 5 to 8", "Trip Friday to Sunday", "Water plants every 3 weeks",
     "Pay on 2/30", "Office on the 5th floor", "Work until 5pm", "Tomorrow", "Friday 3pm", "Buy 3 amps", "Take meds at 8am and 8pm", "Buy tickets for the 7pm show", "Fix step 2-3",
   ]) assert.deepEqual(parseQuickAdd(s, labels, today), { title: s });
 });

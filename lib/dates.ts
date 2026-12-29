@@ -31,7 +31,7 @@ export function nextDue(due: string, repeat: Repeat, today: string, anchor: numb
   do {
     if (repeat === "monthly" || repeat === "yearly")
       next = addMonths(next, repeat === "yearly" ? 12 : 1, anchor ?? toDate(due).getDate());
-    else next = addDays(next, repeat === "weekly" ? 7 : 1);
+    else next = addDays(next, repeat === "weekly" ? 7 : repeat === "biweekly" ? 14 : 1);
   } while (next <= today || (repeat === "weekdays" && [0, 6].includes(toDate(next).getDay())));
   return next;
 }
