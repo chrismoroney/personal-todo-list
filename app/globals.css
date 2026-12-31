@@ -62,6 +62,8 @@ main.wrap { padding-block: 24px 120px; }
 .understood { justify-content: space-between; gap: 12px; }
 .understood p { font-size: 15px; line-height: 1.35; color: var(--soft); overflow-wrap: anywhere; }
 .understood b { display: block; color: var(--ink); }
+.clash:not(:empty) { padding: 8px 12px; border-left: 4px solid var(--bad); border-radius: 4px; background: color-mix(in srgb, var(--bad) 9%, var(--bg)); font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
+.clash:empty { display: none; }
 .understood button { flex: none; padding-inline: 6px; font-size: 15px; color: var(--soft); text-decoration: underline; text-underline-offset: 3px; }
 .fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .fields label, dialog label, .signin label { display: grid; gap: 4px; font-size: 14px; color: var(--soft); }
@@ -144,6 +146,8 @@ h3 { font-size: 16px; margin-top: 20px; }
 .week .item span:not(.sr) { overflow-wrap: anywhere; hyphens: auto; }
 .item:hover, .date:hover, .more:hover { background: color-mix(in srgb, var(--line) 60%, transparent); }
 .cal .event { margin-block: 1px; }
+.mark { flex: none; align-self: center; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--bad); color: var(--bg); font-size: 12px; line-height: 1; }
+.past .mark { display: none; }
 .cal .event .item { border-left: 4px solid var(--c, var(--soft)); background: color-mix(in srgb, var(--c, var(--soft)) 20%, var(--bg)); }
 .cal .event .item:hover { background: color-mix(in srgb, var(--c, var(--soft)) 32%, var(--bg)); }
 .cal .past .item { color: var(--soft); border-left-color: color-mix(in srgb, var(--c, var(--soft)) 50%, var(--bg)); background: color-mix(in srgb, var(--c, var(--soft)) 9%, var(--bg)); }
@@ -211,6 +215,6 @@ dialog .newlabel { display: flex; gap: 8px; margin-block: 14px 8px; }
   .dots i:not(.ev) { width: 7px; height: 7px; }
   .dow { padding: 4px 0; text-align: center; }
   /* Keep the list in view on a phone: show the details once you start adding. */
-  .add[data-open=false] :is(.kinds, .fields, .hint, .understood) { display: none; }
+  .add[data-open=false] :is(.kinds, .fields, .hint, .understood, .clash) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

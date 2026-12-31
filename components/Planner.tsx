@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { overlapsOf, overlapsOn, timedEvents } from "@/lib/overlaps";
 import { addDays, comingRepeats, eventDays, friendlyDay, friendlyTime, isRealDay, monthWeeks, moveToToday, nextDue, nextEventDay, shiftMonth, toDate, toDay, weekOf } from "@/lib/dates";
 import { parseQuickAdd } from "@/lib/parse";
 import { supabase, type Store } from "@/lib/store";
@@ -8,6 +9,7 @@ import { usePlanner } from "@/lib/usePlanner";
 import { Calendar, Dots, isEvent, tally, type Item } from "./Calendar";
 import { EditLabels, EditTask } from "./Dialogs";
 import { Filters } from "./Filters";
+import { Overlaps } from "./Overlaps";
 import { NameWork, WorkSetup } from "./Work";
 import { Fields, KindSwitch, PRIORITIES, REPEATS, reminderName, type Details } from "./Fields";
 
@@ -109,6 +111,10 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
     return m;
   }, [open]);
 
+  // Looks a year ahead at everything, including what the filters hide.
+  const lastDay = addDays(today, 366);
+  const timed = useMemo(() => timedEvents(tasks, today, addDays(today, 366)), [tasks, today]);
+
   const calendar = view === "week" || view === "month";
 
   // What quick add will use unless the person picks something else.
@@ -136,6 +142,12 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
     labelOf.get(details.label_id ?? "")?.name,
     kind === "task" && details.priority > 0 && `${PRIORITIES[details.priority]} priority`,
   ].filter(Boolean).join(", ");
+
+  const clashes = useMemo(() => {
+    if (!newTitle || details.kind !== "event" || !details.start_time) return [];
+    const { due, start_time, end_time, repeat } = details;
+    return overlapsOf({ due: due ?? today, start_time, end_time, repeat, repeat_day: null }, timed, today, lastDay);
+  }, [!newTitle, details.kind, details.due, details.start_time, details.end_time, details.repeat, timed, today]);
 
   // ---- Changes ----
   const putTask = (t: Task) =>
@@ -387,6 +399,7 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
               {guess && <button type="button" onClick={() => setPlain(false)}>Keep my words</button>}
             </div>
           ) : <p className="hint">{kind === "event" ? "Try “Dentist Friday at 3pm #personal”" : "Try “Pay rent on the 1st #personal”"}</p>}
+          <Overlaps found={clashes} today={today} dated={details.repeat !== "none"} />
           <KindSwitch id="add" value={kind} onChange={(kind) => setPicked((p) => ({ ...p, kind }))} />
           <Fields id="add" value={details} labels={labels} onChange={(v) => setPicked((p) => ({ ...p, ...v }))} />
         </form>
@@ -412,7 +425,7 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
               <button className="quiet" aria-label={`Next ${view}`} onClick={() => page(1)}>›</button>
             </div>
             <Calendar mode={view} days={days} month={day.slice(0, 7)} today={today} items={itemsBetween(days[0], days[days.length - 1])}
-              labelOf={labelOf} onDay={(d) => go("day", d)} onEdit={(t) => setEditing(t.id)} onToggle={toggle} />
+              overlaps={(t) => overlapsOn(t.due!, t, timed)} labelOf={labelOf} onDay={(d) => go("day", d)} onEdit={(t) => setEditing(t.id)} onToggle={toggle} />
           </div>
         ) : <h2>{heading}</h2>}
         {groups.length === 0 && empty && <p className="empty">{empty}</p>}
@@ -426,7 +439,7 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
             ) : g.title && <h3>{g.title}</h3>}
             <ul className="tasks">
               {g.tasks.map((t) => (
-                <Row key={t.id} task={t} label={labelOf.get(t.label_id ?? "")} today={today} time={time}
+                <Row key={t.id} task={t} label={labelOf.get(t.label_id ?? "")} today={today} time={time} overlaps={isEvent(t) ? overlapsOn(t.due!, t, timed) : []}
                   onToggle={g.later ? undefined : () => toggle(t)} onEdit={() => setEditing(t.id)} />
               ))}
             </ul>
@@ -459,6 +472,7 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
       )}
       {edited && !edited.work_id && (
         <EditTask key={edited.id} task={edited} labels={labels} onClose={() => setEditing(null)} onDelete={() => remove(edited)}
+          today={today} overlaps={(slot) => overlapsOf(slot, timed, today, lastDay)}
           onToggle={() => { toggle(edited); setEditing(null); }}
           onSave={(f) => {
             const next = { ...f, ...timing(f.due ?? (f.kind === "event" ? today : null), f.start_time ?? null, f.end_time ?? null, f.remind_before ?? null, today) };
@@ -494,8 +508,8 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
   );
 }
 
-function Row({ task: t, label, today, time, onToggle, onEdit }: {
-  task: Task; label?: Label; today: string; time: string; onToggle?: () => void; onEdit: () => void;
+function Row({ task: t, label, today, time, overlaps, onToggle, onEdit }: {
+  task: Task; label?: Label; today: string; time: string; overlaps: Task[]; onToggle?: () => void; onEdit: () => void;
 }) {
   const event = isEvent(t);
   const past = event && (t.due! < today || (t.due === today && !!t.end_time && t.end_time <= time));
@@ -509,6 +523,7 @@ function Row({ task: t, label, today, time, onToggle, onEdit }: {
         <span className="meta">
           {label && <span><i style={{ background: label.color }} />{label.name}</span>}
           {t.due && <span className={late ? "bad" : undefined}>{friendlyDay(t.due, today)}{t.start_time && `, ${friendlyTime(t.start_time, t.end_time)}`}{past && t.due === today && ", ended"}</span>}
+          {!past && overlaps.length > 0 && <span className="bad">Overlaps {overlaps[0].title}{overlaps.length > 1 && ` and ${overlaps.length - 1} more`}</span>}
           {t.priority > 0 && <span className={t.priority === 3 ? "high" : undefined}>{PRIORITIES[t.priority]} priority</span>}
           {t.repeat !== "none" && <span>{REPEATS[t.repeat]}</span>}
         </span>

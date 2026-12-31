@@ -1,7 +1,9 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import type { Overlap, Slot } from "@/lib/overlaps";
 import type { Label, Task } from "@/lib/types";
 import { Fields, KindSwitch } from "./Fields";
+import { Overlaps } from "./Overlaps";
 
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -17,13 +19,15 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   );
 }
 
-export function EditTask({ task, labels, onSave, onToggle, onDelete, onClose }: {
-  task: Task; labels: Label[]; onSave: (fields: Partial<Task>) => void; onToggle: () => void; onDelete: () => void; onClose: () => void;
+export function EditTask({ task, labels, today, overlaps, onSave, onToggle, onDelete, onClose }: {
+  task: Task; labels: Label[]; today: string; overlaps: (slot: Slot) => Overlap[]; onSave: (fields: Partial<Task>) => void; onToggle: () => void; onDelete: () => void; onClose: () => void;
 }) {
   const [draft, setDraft] = useState(task);
   const [changed, setChanged] = useState(false);
   const set = (v: Partial<Task>) => { setDraft((d) => ({ ...d, ...v })); setChanged(true); };
   const event = draft.kind === "event";
+  const moved = draft.due !== task.due || draft.repeat !== task.repeat;
+  const clashes = event ? overlaps(moved ? { ...draft, repeat_day: null } : draft) : [];
   return (
     <Modal title={event ? "Edit event" : "Edit to-do"} onClose={onClose}>
       {/* Events pass by themselves, so only a to-do can be marked done. Off once something is edited, so those edits can't be lost. */}
@@ -38,6 +42,7 @@ export function EditTask({ task, labels, onSave, onToggle, onDelete, onClose }: 
         {!task.completed_at && <KindSwitch id="edit" value={draft.kind ?? "task"} onChange={(kind) => set({ kind })} />}
         <label>{event ? "Event" : "To-do"}<input id="edit-title" value={draft.title} maxLength={500} required onChange={(e) => set({ title: e.target.value })} /></label>
         <Fields id="edit" value={draft} labels={labels} onChange={set} />
+        <Overlaps found={clashes} today={today} dated={draft.repeat !== "none"} />
         <label>Notes<textarea id="edit-notes" rows={4} value={draft.notes} onChange={(e) => set({ notes: e.target.value })} /></label>
         <div className="actions">
           <button type="button" className="quiet bad" onClick={onDelete}>Delete</button>
