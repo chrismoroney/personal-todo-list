@@ -99,6 +99,8 @@ nav small { margin-left: 6px; font-size: 14px; font-weight: 500; }
 
 h2 { font-size: 26px; line-height: 1.15; }
 h3 { font-size: 16px; margin-top: 20px; }
+.latebar { display: flex; align-items: center; gap: 12px; margin-block: 20px 8px; }
+.latebar h3 { margin: 0; }
 .empty { margin-top: 10px; color: var(--soft); }
 .tasks li { display: flex; border-bottom: 1px solid var(--line); }
 .check { flex: none; width: 44px; min-height: 52px; padding-top: 14px; cursor: pointer; }

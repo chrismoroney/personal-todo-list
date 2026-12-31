@@ -1,4 +1,4 @@
-import type { Repeat } from "./types.ts";
+import type { Repeat, Task } from "./types.ts";
 
 // Dates are plain YYYY-MM-DD strings in the person's own time zone, so they compare as text.
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -34,6 +34,22 @@ export function nextDue(due: string, repeat: Repeat, today: string, anchor: numb
     else next = addDays(next, repeat === "weekly" ? 7 : 1);
   } while (next <= today || (repeat === "weekdays" && [0, 6].includes(toDate(next).getDay())));
   return next;
+}
+
+type Schedule = Pick<Task, "due" | "repeat" | "repeat_day">;
+
+/**
+ * Moves an overdue to-do to today. `moved` is its new schedule and `original` puts it back.
+ * Repeats count from the due date, so a new date can shift them, such as from Mondays to Thursdays.
+ * When it would, the moved to-do stops repeating, and `next` is where a copy carries on from:
+ * the date that would have come next anyway.
+ */
+export function moveToToday({ due, repeat, repeat_day }: Schedule, today: string): { moved: Schedule; original: Schedule; next: Schedule | null } {
+  const original = { due, repeat, repeat_day };
+  const anchor = due && (repeat === "monthly" || repeat === "yearly") ? repeat_day ?? toDate(due).getDate() : repeat_day;
+  const next = due && nextDue(due, repeat, today, anchor);
+  if (!next || next === nextDue(today, repeat, today, anchor)) return { moved: { due: today, repeat, repeat_day: anchor }, original, next: null };
+  return { moved: { due: today, repeat: "none", repeat_day: null }, original, next: { due: next, repeat, repeat_day: anchor } };
 }
 
 /** Days from `from` to `to` that a repeating task will fall on after its current date. */

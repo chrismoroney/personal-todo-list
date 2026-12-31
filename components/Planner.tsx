@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { addDays, comingRepeats, eventDays, friendlyDay, friendlyTime, isRealDay, monthWeeks, nextDue, nextEventDay, shiftMonth, toDate, toDay, weekOf } from "@/lib/dates";
+import { addDays, comingRepeats, eventDays, friendlyDay, friendlyTime, isRealDay, monthWeeks, moveToToday, nextDue, nextEventDay, shiftMonth, toDate, toDay, weekOf } from "@/lib/dates";
 import { parseQuickAdd } from "@/lib/parse";
 import { supabase, type Store } from "@/lib/store";
 import type { Kind, Label, Task } from "@/lib/types";
@@ -192,6 +192,30 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
     dropTask(t.id);
     setEditing(null);
     setToast({ text: isEvent(t) ? "Event deleted" : "To-do deleted", undo: () => putTask(t) });
+  }
+
+  function moveAllToToday(late: Task[]) {
+    const moves = late.map((t) => ({ id: t.id, ...moveToToday(t, today) }));
+    const created_at = new Date().toISOString();
+    const added = moves.flatMap(({ next }, i): Task[] => (next ? [{ ...late[i], ...next, id: crypto.randomUUID(), repeat_from: null, created_at }] : []));
+    /** Gives each to-do its new or original dates. */
+    const show = (list: Task[], which: "moved" | "original") => {
+      const dates = new Map(moves.map((m) => [m.id, m[which]]));
+      return list.map((t) => ({ ...t, ...dates.get(t.id) }));
+    };
+    const save = (which: "moved" | "original") => Promise.all(moves.map((m) => store.patch("tasks", m.id, m[which])));
+    // As when finishing one, save the coming repeats first and remove them last, so a dropped connection can't end a repeat.
+    change((d) => ({ ...d, tasks: [...show(d.tasks, "moved"), ...added] }), async () => {
+      await Promise.all(added.map((t) => store.insert("tasks", t)));
+      await save("moved");
+    });
+    setToast({
+      text: `${late.length} to-do${late.length === 1 ? "" : "s"} moved to today`,
+      undo: () => change((d) => ({ ...d, tasks: show(d.tasks.filter((t) => !added.some((a) => a.id === t.id)), "original") }), async () => {
+        await save("original");
+        await Promise.all(added.map((t) => store.remove("tasks", t.id)));
+      }),
+    });
   }
 
   // ---- What's on screen ----
@@ -392,7 +416,12 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
         {groups.length === 0 && empty && <p className="empty">{empty}</p>}
         {groups.map((g) => (
           <section key={g.title}>
-            {g.title && <h3 className={g.late ? "bad" : undefined}>{g.title}</h3>}
+            {g.late ? (
+              <div className="latebar">
+                <h3 className="bad">{g.title}</h3>
+                <button className="quiet" onClick={() => moveAllToToday(g.tasks)}>Move all to today</button>
+              </div>
+            ) : g.title && <h3>{g.title}</h3>}
             <ul className="tasks">
               {g.tasks.map((t) => (
                 <Row key={t.id} task={t} label={labelOf.get(t.label_id ?? "")} today={today} time={time}
