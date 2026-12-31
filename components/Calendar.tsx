@@ -25,11 +25,11 @@ export function Dots({ items, color }: { items: Item[]; color: (t: Task) => stri
 }
 
 /** Whole weeks laid out as a grid. Phones get a list for a week and dots for a month. */
-export function Calendar({ mode, days, month, today, items, labelOf, onDay, onEdit, onToggle }: {
+export function Calendar({ mode, days, month, today, items, overlaps, labelOf, onDay, onEdit, onToggle }: {
   mode: "week" | "month"; days: string[];
   /** YYYY-MM. Days outside it are dimmed in month mode. */
   month: string;
-  today: string; items: Map<string, Item[]>; labelOf: Map<string, Label>;
+  today: string; items: Map<string, Item[]>; overlaps: (t: Task) => Task[]; labelOf: Map<string, Label>;
   onDay: (day: string) => void; onEdit: (t: Task) => void; onToggle: (t: Task) => void;
 }) {
   const color = (t: Task) => labelOf.get(t.label_id ?? "")?.color;
@@ -54,11 +54,17 @@ export function Calendar({ mode, days, month, today, items, labelOf, onDay, onEd
             <ul>
               {some.map(({ task: t, later }) => {
                 const name = t.start_time ? `${friendlyTime(t.start_time)} ${t.title}` : t.title;
-                if (isEvent(t)) return (
-                  <li key={t.id} className={d < today ? "event past" : "event"} style={{ "--c": color(t) } as React.CSSProperties}>
-                    <button className="item" title={name} onClick={() => onEdit(t)}><span>{name}</span><span className="sr">, event</span></button>
-                  </li>
-                );
+                if (isEvent(t)) {
+                  const clash = overlaps(t).map((o) => o.title).join(", ");
+                  return (
+                    <li key={t.id} className={d < today ? "event past" : "event"} style={{ "--c": color(t) } as React.CSSProperties}>
+                      <button className="item" title={clash ? `${name}\nOverlaps ${clash}` : name} onClick={() => onEdit(t)}>
+                        {clash && <b className="mark" aria-hidden="true">!</b>}
+                        <span>{name}</span><span className="sr">, event{clash && `, overlaps ${clash}`}</span>
+                      </button>
+                    </li>
+                  );
+                }
                 const late = !later && !t.completed_at && d < today;
                 const state = later ? "later" : t.completed_at ? "isdone" : late ? "late" : undefined;
                 return (

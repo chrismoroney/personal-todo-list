@@ -86,6 +86,12 @@ A **to-do** is something you finish. It stays, and turns overdue, until you chec
 
 Pick one when you add something, or switch it later in the edit window. Events show as bars and to-dos as circles, and events come first on each day. The **Events** and **To-dos** buttons show only one kind.
 
+### Overlaps
+
+The planner warns you when an event you're adding or editing is at the same time as another one, including work meetings. You can still save it. Overlaps already on your calendar say so in lists, and have a **!** in the week and month grids.
+
+It looks a year ahead, on every date of a repeating event. An event without an end counts as an hour. All-day events and to-dos never overlap anything, and neither do events that start just as another ends.
+
 ## Quick add
 
 Type it the way you'd say it, and the date, time and repeat fill themselves in:
@@ -160,6 +166,7 @@ The planner checks for changes when you open it and about every 15 minutes while
 | `lib/store.ts` | Reading and writing, for both Supabase and demo mode |
 | `lib/dates.ts`, `lib/parse.ts`, `lib/plain.ts` | Repeat rules, calendar dates and quick add |
 | `widget/scriptable.js` | The iPhone widget |
+| `lib/overlaps.ts` | Finding events at the same time |
 | `lib/outlook.ts`, `app/api/work/route.ts` | Reading the work calendar and fetching it |
 | `ios/` | The iPhone app, its widgets and reminders |
 | `supabase/schema.sql` | Tables and access rules |
