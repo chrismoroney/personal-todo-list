@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { comingRepeats, eventDays, monthWeeks, nextDue, nextEventDay, shiftMonth, weekOf } from "./dates.ts";
+import { comingRepeats, eventDays, monthWeeks, moveToToday, nextDue, nextEventDay, shiftMonth, weekOf } from "./dates.ts";
 import { parseQuickAdd } from "./parse.ts";
+import type { Repeat } from "./types.ts";
 
 const today = "2026-12-23"; // a Wednesday
 const labels = ["Work", "Personal", "Side Project"].map((name, i) => ({ id: String(i), name, color: "", created_at: "" }));
@@ -41,6 +42,36 @@ test("yearly repeats keep the same month and day", () => {
 test("yearly repeats on February 29 come back in leap years", () => {
   assert.equal(nextDue("2028-02-29", "yearly", "2028-02-29", 29), "2029-02-28");
   assert.equal(nextDue("2031-02-28", "yearly", "2031-02-28", 29), "2032-02-29");
+});
+
+test("moving to today changes only the date when that can't shift a repeat", () => {
+  const same = (due: string, repeat: Repeat, repeat_day: number | null) =>
+    assert.deepEqual(moveToToday({ due, repeat, repeat_day }, today),
+      { moved: { due: today, repeat, repeat_day }, original: { due, repeat, repeat_day }, next: null });
+  same("2026-12-01", "none", null);
+  same("2026-12-20", "daily", null);
+  same("2026-12-21", "weekdays", null);
+  same("2026-12-16", "weekly", null); // also a Wednesday
+  same("2026-12-05", "monthly", 5); // the 5th is over, so January 5 is next either way
+  same("2026-12-20", "yearly", 20);
+});
+
+test("moving to today keeps repeats on their usual day", () => {
+  const splits = (due: string, repeat: Repeat, repeat_day: number | null, next: string, day = today) =>
+    assert.deepEqual(moveToToday({ due, repeat, repeat_day }, day), {
+      moved: { due: day, repeat: "none", repeat_day: null },
+      original: { due, repeat, repeat_day },
+      next: { due: next, repeat, repeat_day },
+    });
+  splits("2026-12-21", "weekly", null, "2026-12-28"); // Mondays
+  splits("2026-11-02", "weekly", null, "2026-12-28"); // missed for weeks
+  splits("2026-11-28", "monthly", 28, "2026-12-28"); // still to come this month
+  splits("2027-01-31", "monthly", 31, "2027-02-28", "2027-02-03");
+  splits("2026-11-20", "yearly", 20, "2027-11-20"); // not December 20
+});
+
+test("moving to today remembers the day of a repeat that never saved one", () => {
+  assert.equal(moveToToday({ due: "2027-01-30", repeat: "monthly", repeat_day: null }, "2027-01-31").moved.repeat_day, 30);
 });
 
 test("coming repeats fill the days on screen", () => {

@@ -112,6 +112,8 @@ You can also use symbols, such as `Call the dentist #personal @fri @3pm !high`.
 
 When you finish a repeating task, the next one is created. If you missed a few, it skips ahead to the next date after today.
 
+In **Today**, **Move all to today** next to Overdue gives everything listed there today's date, and **Undo** puts the original dates back. Repeats keep their usual day: if you move Monday's weekly to-do to Thursday, Thursday's becomes a one-time to-do and the weekly one carries on from the next Monday.
+
 ## Week and month
 
 **Week** and **Month** show events as colored blocks and every to-do on its due date: overdue ones in red, finished ones crossed out, and later dates of a repeating task in italics. To-dos with no date are listed underneath. Check a task off right in the grid, use the arrows to move around, and select a date to open that day. In the month view on a phone, tap a day to see its tasks and check them off.
