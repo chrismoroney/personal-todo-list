@@ -86,6 +86,17 @@ A **to-do** is something you finish. It stays, and turns overdue, until you chec
 
 Pick one when you add something, or switch it later in the edit window. Events show as bars and to-dos as circles, and events come first on each day. The **Events** and **To-dos** buttons show only one kind.
 
+### When a save fails
+
+If a change can't be saved, for example on a bad connection, it stays on screen with a message that it isn't saved yet. Anything you change after that waits behind it.
+
+- **Try again** saves the waiting changes in the order you made them. The planner also tries once by itself when your device comes back online.
+- **Discard** drops all of them and loads the saved list again.
+
+If the server refuses a change for another reason, the message says why, and the planner doesn't try that one again by itself.
+
+Waiting changes are kept only in the open page. Your browser warns you before you close it with something unsaved, though some phone browsers and the iPhone app can close without asking.
+
 ### Overlaps
 
 The planner warns you when an event you're adding or editing is at the same time as another one, including work meetings. You can still save it. Overlaps already on your calendar say so in lists, and have a **!** in the week and month grids.
@@ -166,6 +177,7 @@ The planner checks for changes when you open it and about every 15 minutes while
 | `components/Planner.tsx` | The main screen |
 | `components/Calendar.tsx` | The week and month grids |
 | `lib/store.ts` | Reading and writing, for both Supabase and demo mode |
+| `lib/queue.ts` | Changes waiting to be saved, and trying them again |
 | `lib/dates.ts`, `lib/parse.ts`, `lib/plain.ts` | Repeat rules, calendar dates and quick add |
 | `widget/scriptable.js` | The iPhone widget |
 | `lib/overlaps.ts` | Finding events at the same time |
@@ -174,4 +186,4 @@ The planner checks for changes when you open it and about every 15 minutes while
 | `supabase/schema.sql` | Tables and access rules |
 | `email-check/` | What the scheduled email check does, and how it reaches the list |
 
-Run `npm test` for the repeat, calendar, quick add and work calendar tests, and `npm run build` to check the whole app.
+Run `npm test` for the repeat, calendar, quick add, saving and work calendar tests, and `npm run build` to check the whole app.
