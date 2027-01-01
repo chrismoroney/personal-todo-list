@@ -1,4 +1,5 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient, isAuthRetryableFetchError } from "@supabase/supabase-js";
+import { Unreachable, withRows } from "./queue.ts";
 import type { Label, Task, WorkCalendar, WorkSettings } from "./types.ts";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -10,8 +11,10 @@ export const supabase = url && key ? createClient(url, key) : null;
 export type Data = { tasks: Task[]; labels: Label[]; work?: WorkCalendar | null };
 type Row = { id: string };
 
+/** Any save may be tried again after it got through, so each one has to be safe to repeat. Throws Unreachable if the connection failed. */
 export interface Store {
   load(): Promise<Data>;
+  /** Adds a row, or does nothing if it's already there. */
   insert(table: "tasks" | "labels", row: Task | Label): Promise<void>;
   /** Adds the next task in a repeat, or does nothing if another device already did. */
   insertRepeat(task: Task): Promise<void>;
@@ -32,7 +35,17 @@ function check(error: { message: string } | null) {
   if (error) throw new Error(error.message);
 }
 
+/** No reply at all, or one from something in between saying that it couldn't reach the database. */
+const unreachable = (status: number) => status === 0 || status === 408 || (status >= 502 && status <= 504) || (status >= 520 && status <= 527);
+
 export function cloudStore(db: NonNullable<typeof supabase>): Store {
+  async function save(request: PromiseLike<{ error: { message: string; code: string } | null; status: number }>) {
+    const { error, status } = await request;
+    if (!error) return;
+    // A sign-in that couldn't be renewed without a connection sends the save signed out, which the server turns down.
+    if (unreachable(status) || (status === 401 && isAuthRetryableFetchError((await db.auth.getSession()).error))) throw new Unreachable(error.message);
+    throw new Error(error.message.includes("labels_user_name") ? "You already have a label with that name." : error.message);
+  }
   return {
     async load() {
       const open: Task[] = [];
@@ -55,16 +68,18 @@ export function cloudStore(db: NonNullable<typeof supabase>): Store {
       return { tasks: [...open, ...((done.data ?? []) as Task[])], labels: (labels.data ?? []) as Label[], work: work.data as WorkCalendar | null };
     },
     async insert(table, row) {
-      check((await db.from(table).insert(row as never)).error);
+      await save(db.from(table).upsert(row as never, { onConflict: "id", ignoreDuplicates: true }));
     },
     async insertRepeat(task) {
-      check((await db.from("tasks").upsert(task, { onConflict: "repeat_from", ignoreDuplicates: true })).error);
+      await save(db.from("tasks").upsert(task, { onConflict: "repeat_from", ignoreDuplicates: true }).then((r) =>
+        // This very task is there from an earlier try, but no longer linked to the one before it, which was deleted since.
+        r.error?.code === "23505" && r.error.message.includes("tasks_pkey") ? { ...r, error: null } : r));
     },
     async patch(table, id, fields) {
-      check((await db.from(table).update(fields as never).eq("id", id)).error);
+      await save(db.from(table).update(fields as never).eq("id", id));
     },
     async remove(table, id) {
-      check((await db.from(table).delete().eq("id", id)).error);
+      await save(db.from(table).delete().eq("id", id));
     },
     async checkWork(settings) {
       const { data } = await db.auth.getSession();
@@ -78,7 +93,7 @@ export function cloudStore(db: NonNullable<typeof supabase>): Store {
       return !!result.changed;
     },
     async renameWork(workId, name, everyDate) {
-      check((await db.rpc("rename_work", { block: workId, new_name: name, every_date: everyDate })).error);
+      await save(db.rpc("rename_work", { block: workId, new_name: name, every_date: everyDate }));
     },
     async removeWork() {
       check((await db.rpc("remove_work_calendar")).error);
@@ -104,9 +119,9 @@ export function demoStore(): Store {
   };
   return {
     async load() { return read(); },
-    async insert(table, row) { write((d) => { (d[table] as Row[]).push(row); }); },
+    async insert(table, row) { write((d) => { (d[table] as Row[]) = withRows<Row>(d[table], row); }); },
     async insertRepeat(task) {
-      write((d) => { if (!d.tasks.some((t) => t.repeat_from === task.repeat_from)) d.tasks.push(task); });
+      write((d) => { if (!d.tasks.some((t) => t.repeat_from === task.repeat_from)) d.tasks = withRows(d.tasks, task); });
     },
     async patch(table, id, fields) {
       write((d) => { Object.assign((d[table] as Row[]).find((r) => r.id === id) ?? {}, fields); });

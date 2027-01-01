@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { overlapsOf, overlapsOn, timedEvents } from "@/lib/overlaps";
 import { addDays, comingRepeats, eventDays, friendlyDay, friendlyTime, isRealDay, monthWeeks, moveToToday, nextDue, nextEventDay, shiftMonth, toDate, toDay, weekOf } from "@/lib/dates";
 import { parseQuickAdd } from "@/lib/parse";
+import { saveAll, withRows } from "@/lib/queue";
 import { supabase, type Store } from "@/lib/store";
 import type { Kind, Label, Task } from "@/lib/types";
 import { usePlanner } from "@/lib/usePlanner";
@@ -64,7 +65,7 @@ function timing(due: string | null, start: string | null, end: string | null, re
 }
 
 export function Planner({ store, email, demo }: { store: Store; email?: string; demo: boolean }) {
-  const { data, error, setError, change, reload } = usePlanner(store);
+  const { data, error, clearError, waiting, problem, saving, change, reload, retry, discard } = usePlanner(store);
   const [today, time] = useNow();
   const [link] = useState(() => readLink(today));
   const [view, setView] = useState<View>(link.view);
@@ -150,8 +151,9 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
   }, [!newTitle, details.kind, details.due, details.start_time, details.end_time, details.repeat, timed, today]);
 
   // ---- Changes ----
+  // What a change shows can be put on top of a newly loaded list that already has it, so adding skips rows that are there.
   const putTask = (t: Task) =>
-    change((d) => ({ ...d, tasks: [...d.tasks, t] }), () => store.insert("tasks", t));
+    change((d) => ({ ...d, tasks: withRows(d.tasks, t) }), () => store.insert("tasks", t));
   const patchTask = (id: string, f: Partial<Task>) =>
     change((d) => ({ ...d, tasks: d.tasks.map((t) => (t.id === id ? { ...t, ...f } : t)) }), () => store.patch("tasks", id, f));
   const dropTask = (id: string) =>
@@ -185,7 +187,7 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
     if (due) {
       const next: Task = { ...t, id: crypto.randomUUID(), due, repeat_from: t.id, created_at: done.completed_at };
       // Save the next one first, so a dropped connection can't end the repeat.
-      change((d) => ({ ...d, tasks: d.tasks.some((x) => x.repeat_from === t.id) ? d.tasks : [...d.tasks, next] }), () => store.insertRepeat(next));
+      change((d) => ({ ...d, tasks: d.tasks.some((x) => x.repeat_from === t.id) ? d.tasks : withRows(d.tasks, next) }), () => store.insertRepeat(next));
     }
     patchTask(t.id, done);
     setToast({ text: due ? `Done. Next one: ${friendlyDay(due, today)}` : "Done", undo: () => reopen(t.id) });
@@ -217,19 +219,25 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
       const dates = new Map(moves.map((m) => [m.id, m[which]]));
       return list.map((t) => ({ ...t, ...dates.get(t.id) }));
     };
-    const save = (which: "moved" | "original") => Promise.all(moves.map((m) => store.patch("tasks", m.id, m[which])));
+    const save = (which: "moved" | "original") => saveAll(moves.map((m) => store.patch("tasks", m.id, m[which])));
     // As when finishing one, save the coming repeats first and remove them last, so a dropped connection can't end a repeat.
-    change((d) => ({ ...d, tasks: [...show(d.tasks, "moved"), ...added] }), async () => {
-      await Promise.all(added.map((t) => store.insert("tasks", t)));
+    change((d) => ({ ...d, tasks: withRows(show(d.tasks, "moved"), ...added) }), async () => {
+      await saveAll(added.map((t) => store.insert("tasks", t)));
       await save("moved");
     });
     setToast({
       text: `${late.length} to-do${late.length === 1 ? "" : "s"} moved to today`,
       undo: () => change((d) => ({ ...d, tasks: show(d.tasks.filter((t) => !added.some((a) => a.id === t.id)), "original") }), async () => {
         await save("original");
-        await Promise.all(added.map((t) => store.remove("tasks", t.id)));
+        await saveAll(added.map((t) => store.remove("tasks", t.id)));
       }),
     });
+  }
+
+  /** Signing out would lose anything that isn't saved. */
+  function signOut() {
+    if (waiting) setToast({ text: problem ? "Save or discard your changes, then sign out." : "Still saving. Sign out in a moment." });
+    else supabase?.auth.signOut({ scope: "local" });
   }
 
   // ---- What's on screen ----
@@ -353,7 +361,7 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
     return (
       <div className="loading">
         <p>{error || "Loading your tasks…"}</p>
-        {error && <button className="primary" onClick={() => { setError(""); reload(); }}>Try again</button>}
+        {error && <button className="primary" onClick={() => { clearError(); reload(); }}>Try again</button>}
       </div>
     );
   }
@@ -365,7 +373,7 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
           <div className="top">
             <h1>{toDate(today).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</h1>
             {reminders && <button className="plain end" onClick={() => reminders.postMessage(null)}>Reminders</button>}
-            {email && <button className="plain" title={email} onClick={() => supabase?.auth.signOut({ scope: "local" })}>Sign out</button>}
+            {email && <button className="plain" title={email} onClick={signOut}>Sign out</button>}
           </div>
           <div className="week">
             {week.map((d) => {
@@ -485,7 +493,7 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
         <EditLabels labels={labels} counts={counts} onClose={() => setManaging(false)}
           onAdd={(name, color) => {
             const l: Label = { id: crypto.randomUUID(), name, color, created_at: new Date().toISOString() };
-            change((d) => ({ ...d, labels: [...d.labels, l] }), () => store.insert("labels", l));
+            change((d) => ({ ...d, labels: withRows(d.labels, l) }), () => store.insert("labels", l));
           }}
           onPatch={(id, f) => change((d) => ({ ...d, labels: d.labels.map((l) => (l.id === id ? { ...l, ...f } : l)) }), () => store.patch("labels", id, f))}
           onDelete={(id) => {
@@ -500,8 +508,19 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
       )}
 
       <div className="toast" role="status">
+        {problem && (
+          <p>
+            <span>
+              {problem.refused !== null && `The server refused a change: ${problem.refused.replace(/\.$/, "")}. `}
+              {waiting === 1 ? "1 change isn’t saved yet." : `${waiting} changes aren’t saved yet.`}
+              {problem.refused === null && " Check your connection."}
+            </span>
+            <button disabled={saving} onClick={retry}>{saving ? "Saving…" : "Try again"}</button>
+            <button disabled={saving} onClick={() => { discard(); setToast(null); }}>Discard</button>
+          </p>
+        )}
         {error
-          ? <p>{error}<button onClick={() => setError("")}>Dismiss</button></p>
+          ? <p>{error}<button onClick={clearError}>Dismiss</button></p>
           : toast && <p>{toast.text}{toast.undo && <button onClick={() => { toast.undo!(); setToast(null); }}>Undo</button>}</p>}
       </div>
     </>
