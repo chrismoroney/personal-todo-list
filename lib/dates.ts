@@ -53,17 +53,28 @@ export function skipOnce(task: Schedule, today: string) {
 }
 
 /**
- * Moves an overdue to-do to today. `moved` is its new schedule and `original` puts it back.
- * Repeats count from the due date, so a new date can shift them, such as from Mondays to Thursdays.
+ * Moves a to-do to a day, today or later. `moved` is its new schedule and `original` puts it back.
+ * Repeats count from the due date, so a new date can shift them, such as from Mondays to Thursdays, or pass over some.
  * When it would, the moved to-do stops repeating, and `next` is where a copy carries on from:
- * the date that would have come next anyway.
+ * the date that would have come next anyway. Moving it onto that date leaves one to-do there, not two.
  */
-export function moveToToday({ due, repeat, repeat_day }: Schedule, today: string): { moved: Schedule; original: Schedule; next: Schedule | null } {
+export function moveTo({ due, repeat, repeat_day }: Schedule, day: string, today: string): { moved: Schedule; original: Schedule; next: Schedule | null } {
   const original = { due, repeat, repeat_day };
   const anchor = anchorOf(original);
   const next = due && nextDue(due, repeat, today, anchor);
-  if (!next || next === nextDue(today, repeat, today, anchor)) return { moved: { due: today, repeat, repeat_day: anchor }, original, next: null };
-  return { moved: { due: today, repeat: "none", repeat_day: null }, original, next: { due: next, repeat, repeat_day: anchor } };
+  if (!next || next === day || next === nextDue(day, repeat, today, anchor)) return { moved: { due: day, repeat, repeat_day: anchor }, original, next: null };
+  return { moved: { due: day, repeat: "none", repeat_day: null }, original, next: { due: next, repeat, repeat_day: anchor } };
+}
+
+/** The quick choices for moving a to-do, without any that are its current date. */
+export function moveChoices(due: string | null, today: string) {
+  const weekday = toDate(today).getDay();
+  return [
+    { name: "Today", day: today },
+    { name: "Tomorrow", day: addDays(today, 1) },
+    { name: "This weekend", day: weekday === 0 ? today : addDays(today, 6 - weekday) },
+    { name: "Next week", day: addDays(today, (8 - weekday) % 7 || 7) },
+  ].filter((c) => c.day !== due);
 }
 
 /** Days from `from` to `to` that a repeating task will fall on after its current date. */

@@ -133,6 +133,14 @@ If you don't need to do it this time, open it and select **Skip this time**. It 
 
 In **Today**, **Move all to today** next to Overdue gives everything listed there today's date, and **Undo** puts the original dates back. Repeats keep their usual day: if you move Monday's weekly to-do to Thursday, Thursday's becomes a one-time to-do and the weekly one carries on from the next Monday.
 
+### Move a to-do
+
+Select **Move** next to an open to-do in a list to change its date without opening it: **Today**, **Tomorrow**, **This weekend**, **Next week** or **Pick a date**. The menu leaves out its current date. **This weekend** is the coming Saturday, or today if it's already the weekend, and **Next week** is the coming Monday. The time, label and reminder stay the same, and **Undo** puts everything back.
+
+Repeats keep their usual days, as with **Move all to today**. If you move one past other dates it repeats on, those stay too: a daily to-do moved from Friday to Monday becomes a one-time to-do on Monday, and the daily one carries on from Saturday. If you move it to the very next date it repeats on, you get one to-do there, not two.
+
+Events don't have a Move button, and neither do the week and month grids.
+
 ## Week and month
 
 **Week** and **Month** show events as colored blocks and every to-do on its due date: overdue ones in red, finished ones crossed out, and later dates of a repeating task in italics. To-dos with no date are listed underneath. Check a task off right in the grid, use the arrows to move around, and select a date to open that day. In the month view on a phone, tap a day to see its tasks and check them off.
@@ -178,9 +186,10 @@ The planner checks for changes when you open it and about every 15 minutes while
 | --- | --- |
 | `components/Planner.tsx` | The main screen |
 | `components/Calendar.tsx` | The week and month grids |
+| `components/Move.tsx` | The Move menu and its date window |
 | `lib/store.ts` | Reading and writing, for both Supabase and demo mode |
 | `lib/queue.ts` | Changes waiting to be saved, and trying them again |
-| `lib/dates.ts`, `lib/parse.ts`, `lib/plain.ts` | Repeat rules, calendar dates and quick add |
+| `lib/dates.ts`, `lib/parse.ts`, `lib/plain.ts` | Repeat rules, calendar dates, moving to-dos and quick add |
 | `widget/scriptable.js` | The iPhone widget |
 | `lib/overlaps.ts` | Finding events at the same time |
 | `lib/outlook.ts`, `app/api/work/route.ts` | Reading the work calendar and fetching it |

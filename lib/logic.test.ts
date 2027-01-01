@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { comingRepeats, eventDays, monthWeeks, moveToToday, nextDue, nextEventDay, shiftMonth, skipOnce, weekOf } from "./dates.ts";
+import { comingRepeats, eventDays, monthWeeks, moveChoices, moveTo, nextDue, nextEventDay, shiftMonth, skipOnce, weekOf } from "./dates.ts";
 import { parseQuickAdd } from "./parse.ts";
 import type { Repeat } from "./types.ts";
 
@@ -46,7 +46,7 @@ test("yearly repeats on February 29 come back in leap years", () => {
 
 test("moving to today changes only the date when that can't shift a repeat", () => {
   const same = (due: string, repeat: Repeat, repeat_day: number | null) =>
-    assert.deepEqual(moveToToday({ due, repeat, repeat_day }, today),
+    assert.deepEqual(moveTo({ due, repeat, repeat_day }, today, today),
       { moved: { due: today, repeat, repeat_day }, original: { due, repeat, repeat_day }, next: null });
   same("2026-12-01", "none", null);
   same("2026-12-20", "daily", null);
@@ -58,7 +58,7 @@ test("moving to today changes only the date when that can't shift a repeat", () 
 
 test("moving to today keeps repeats on their usual day", () => {
   const splits = (due: string, repeat: Repeat, repeat_day: number | null, next: string, day = today) =>
-    assert.deepEqual(moveToToday({ due, repeat, repeat_day }, day), {
+    assert.deepEqual(moveTo({ due, repeat, repeat_day }, day, day), {
       moved: { due: day, repeat: "none", repeat_day: null },
       original: { due, repeat, repeat_day },
       next: { due: next, repeat, repeat_day },
@@ -71,7 +71,63 @@ test("moving to today keeps repeats on their usual day", () => {
 });
 
 test("moving to today remembers the day of a repeat that never saved one", () => {
-  assert.equal(moveToToday({ due: "2027-01-30", repeat: "monthly", repeat_day: null }, "2027-01-31").moved.repeat_day, 30);
+  assert.equal(moveTo({ due: "2027-01-30", repeat: "monthly", repeat_day: null }, "2027-01-31", "2027-01-31").moved.repeat_day, 30);
+});
+
+test("moving to a later day changes only the date when that can't shift a repeat", () => {
+  const same = (due: string | null, repeat: Repeat, repeat_day: number | null, day: string) =>
+    assert.deepEqual(moveTo({ due, repeat, repeat_day }, day, today),
+      { moved: { due: day, repeat, repeat_day }, original: { due, repeat, repeat_day }, next: null });
+  same(null, "none", null, "2026-12-24");
+  same("2026-12-23", "none", null, "2027-03-01");
+  same("2026-12-25", "weekdays", null, "2026-12-26"); // Friday to Saturday, and Monday is next either way
+  same("2027-01-05", "monthly", 5, "2027-01-09");
+  same("2027-01-05", "monthly", 5, "2027-01-02"); // earlier
+});
+
+test("moving a repeat onto its next date doesn't leave two there", () => {
+  const joins = (due: string, repeat: Repeat, repeat_day: number | null, day: string) =>
+    assert.deepEqual(moveTo({ due, repeat, repeat_day }, day, today),
+      { moved: { due: day, repeat, repeat_day }, original: { due, repeat, repeat_day }, next: null });
+  joins("2026-12-23", "daily", null, "2026-12-24");
+  joins("2026-12-21", "weekly", null, "2026-12-28"); // overdue
+  joins("2026-12-28", "weekly", null, "2027-01-04");
+  joins("2027-01-31", "monthly", 31, "2027-02-28"); // still the 31st after that
+});
+
+test("moving to a later day keeps repeats on their usual days", () => {
+  const splits = (due: string, repeat: Repeat, repeat_day: number | null, day: string, next: string) =>
+    assert.deepEqual(moveTo({ due, repeat, repeat_day }, day, today), {
+      moved: { due: day, repeat: "none", repeat_day: null },
+      original: { due, repeat, repeat_day },
+      next: { due: next, repeat, repeat_day },
+    });
+  splits("2026-12-23", "weekly", null, "2026-12-24", "2026-12-30");
+  splits("2026-12-28", "weekly", null, "2026-12-26", "2027-01-04"); // earlier, so the 28th is the one that moved
+  splits("2026-12-21", "weekly", null, "2027-01-02", "2026-12-28"); // doesn't pass over the 28th
+  splits("2026-12-23", "daily", null, "2026-12-28", "2026-12-24"); // or the days until then
+  splits("2026-12-29", "biweekly", null, "2027-01-05", "2027-01-12"); // stays on its weeks
+  splits("2026-12-28", "monthly", 28, "2027-01-04", "2027-01-28");
+  splits("2026-12-31", "yearly", 31, "2027-01-02", "2027-12-31");
+});
+
+test("move choices fit the day of the week", () => {
+  const days = (day: string, due: string | null = null) => Object.fromEntries(moveChoices(due, day).map((c) => [c.name, c.day]));
+  const on = (day: string, tomorrow: string, weekend: string, week: string) =>
+    assert.deepEqual(days(day), { Today: day, Tomorrow: tomorrow, "This weekend": weekend, "Next week": week });
+  on("2026-12-23", "2026-12-24", "2026-12-26", "2026-12-28"); // Wednesday
+  on("2026-12-25", "2026-12-26", "2026-12-26", "2026-12-28"); // Friday
+  on("2026-12-26", "2026-12-27", "2026-12-26", "2026-12-28"); // Saturday
+  on("2026-12-27", "2026-12-28", "2026-12-27", "2026-12-28"); // Sunday
+  on("2026-12-28", "2026-12-29", "2027-01-02", "2027-01-04"); // Monday
+});
+
+test("move choices leave out the current date", () => {
+  const names = (due: string | null, day = today) => moveChoices(due, day).map((c) => c.name);
+  assert.deepEqual(names(today), ["Tomorrow", "This weekend", "Next week"]);
+  assert.deepEqual(names("2026-12-26"), ["Today", "Tomorrow", "Next week"]);
+  assert.deepEqual(names("2026-12-26", "2026-12-26"), ["Tomorrow", "Next week"]); // a Saturday, so the weekend is today
+  assert.deepEqual(names("2026-12-20"), ["Today", "Tomorrow", "This weekend", "Next week"]);
 });
 
 test("skipping moves a repeat to its next date, and can be undone", () => {
