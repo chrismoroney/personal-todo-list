@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { overlapsOf, overlapsOn, timedEvents } from "@/lib/overlaps";
-import { addDays, comingRepeats, eventDays, friendlyDay, friendlyTime, isRealDay, monthWeeks, moveToToday, nextDue, nextEventDay, shiftMonth, skipOnce, toDate, toDay, weekOf } from "@/lib/dates";
+import { addDays, comingRepeats, eventDays, friendlyDay, friendlyTime, isRealDay, monthWeeks, moveTo, nextDue, nextEventDay, shiftMonth, skipOnce, toDate, toDay, weekOf } from "@/lib/dates";
 import { parseQuickAdd } from "@/lib/parse";
 import { saveAll, withRows } from "@/lib/queue";
 import { supabase, type Store } from "@/lib/store";
@@ -10,6 +10,7 @@ import { usePlanner } from "@/lib/usePlanner";
 import { Calendar, Dots, isEvent, tally, type Item } from "./Calendar";
 import { EditLabels, EditTask } from "./Dialogs";
 import { Filters } from "./Filters";
+import { MoveMenu, PickDate, moveButtonId } from "./Move";
 import { Overlaps } from "./Overlaps";
 import { NameWork, WorkSetup } from "./Work";
 import { Fields, KindSwitch, PRIORITIES, REPEATS, reminderName, type Details } from "./Fields";
@@ -78,12 +79,24 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
   /** Off when someone wants "Friday" to stay in the title. Comes back on with the next one. */
   const [plain, setPlain] = useState(true);
   const [editing, setEditing] = useState<string | null>(link.task);
+  /** The to-do that's getting a date from the Move menu's Pick a date. */
+  const [picking, setPicking] = useState<string | null>(null);
   const [managing, setManaging] = useState(false);
   const [workOpen, setWorkOpen] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);
   const [adding, setAdding] = useState(false);
   const addBox = useRef<HTMLInputElement>(null);
   const addForm = useRef<HTMLFormElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+  /** The to-do that was just moved, or whose date window just closed. */
+  const refocus = useRef<string | null>(null);
+
+  // A moved to-do can change places or leave the list, and would take the keyboard's place on the page with it.
+  useEffect(() => {
+    if (!refocus.current) return;
+    (document.getElementById(moveButtonId(refocus.current)) ?? title.current)?.focus({ preventScroll: true });
+    refocus.current = null;
+  });
 
   // Follow a link once, so that reloading the page later doesn't open it again.
   useEffect(() => { if (location.search) history.replaceState(null, "", location.pathname); }, []);
@@ -150,6 +163,9 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
     return overlapsOf({ due: due ?? today, start_time, end_time, repeat, repeat_day: null }, timed, today, lastDay);
   }, [!newTitle, details.kind, details.due, details.start_time, details.end_time, details.repeat, timed, today]);
 
+  /** A day as it reads inside a sentence. */
+  const dayInText = (d: string) => friendlyDay(d, today).replace(/^To/, "to");
+
   // ---- Changes ----
   // What a change shows can be put on top of a newly loaded list that already has it, so adding skips rows that are there.
   const putTask = (t: Task) =>
@@ -177,7 +193,7 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
     putTask(task);
     type("");
     setPicked({});
-    setToast({ text: `${event ? "Event" : "To-do"} added for ${task.due ? friendlyDay(task.due, today).replace(/^To/, "to") : "any time"}${task.start_time ? `, ${friendlyTime(task.start_time, task.end_time)}` : ""}`, undo: () => dropTask(task.id) });
+    setToast({ text: `${event ? "Event" : "To-do"} added for ${task.due ? dayInText(task.due) : "any time"}${task.start_time ? `, ${friendlyTime(task.start_time, task.end_time)}` : ""}`, undo: () => dropTask(task.id) });
     addBox.current?.focus();
   }
 
@@ -217,14 +233,15 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
     setToast({ text: isEvent(t) ? "Event deleted" : "To-do deleted", undo: () => putTask(t) });
   }
 
-  function moveAllToToday(late: Task[]) {
-    const moves = late.map((t) => ({ id: t.id, ...moveToToday(t, today) }));
+  /** Moves to-dos to a day, and keeps any repeats on their usual days. */
+  function move(list: Task[], to: string, text: string) {
+    const moves = list.map((t) => ({ id: t.id, ...moveTo(t, to, today) }));
     const created_at = new Date().toISOString();
-    const added = moves.flatMap(({ next }, i): Task[] => (next ? [{ ...late[i], ...next, id: crypto.randomUUID(), repeat_from: null, created_at }] : []));
+    const added = moves.flatMap(({ next }, i): Task[] => (next ? [{ ...list[i], ...next, id: crypto.randomUUID(), repeat_from: null, created_at }] : []));
     /** Gives each to-do its new or original dates. */
-    const show = (list: Task[], which: "moved" | "original") => {
+    const show = (all: Task[], which: "moved" | "original") => {
       const dates = new Map(moves.map((m) => [m.id, m[which]]));
-      return list.map((t) => ({ ...t, ...dates.get(t.id) }));
+      return all.map((t) => ({ ...t, ...dates.get(t.id) }));
     };
     const save = (which: "moved" | "original") => saveAll(moves.map((m) => store.patch("tasks", m.id, m[which])));
     // As when finishing one, save the coming repeats first and remove them last, so a dropped connection can't end a repeat.
@@ -233,12 +250,21 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
       await save("moved");
     });
     setToast({
-      text: `${late.length} to-do${late.length === 1 ? "" : "s"} moved to today`,
+      text,
       undo: () => change((d) => ({ ...d, tasks: show(d.tasks.filter((t) => !added.some((a) => a.id === t.id)), "original") }), async () => {
         await save("original");
         await saveAll(added.map((t) => store.remove("tasks", t.id)));
       }),
     });
+  }
+
+  const moveAllToToday = (late: Task[]) => move(late, today, `${late.length} to-do${late.length === 1 ? "" : "s"} moved to today`);
+
+  function moveOne(t: Task, to: string) {
+    const { next } = moveTo(t, to, today);
+    move([t], to, `Moved to ${dayInText(to)}${next ? `. Next repeat: ${friendlyDay(next.due!, today)}` : ""}`);
+    setPicking(null);
+    refocus.current = t.id;
   }
 
   /** Signing out would lose anything that isn't saved. */
@@ -363,6 +389,7 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
   const weekItems = itemsBetween(week[0], week[6]);
   const reminders = remindersButton();
   const edited = tasks.find((t) => t.id === editing);
+  const dated = open.find((t) => t.id === picking);
 
   if (!data) {
     return (
@@ -434,7 +461,7 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
         {calendar && !q ? (
           <div className="calbox">
             <div className="calbar">
-              <h2 aria-live="polite">{heading}</h2>
+              <h2 ref={title} tabIndex={-1} aria-live="polite">{heading}</h2>
               <button className="quiet" onClick={() => page(0)}>Today</button>
               <button className="quiet" aria-label={`Previous ${view}`} onClick={() => page(-1)}>‹</button>
               <button className="quiet" aria-label={`Next ${view}`} onClick={() => page(1)}>›</button>
@@ -442,7 +469,7 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
             <Calendar mode={view} days={days} month={day.slice(0, 7)} today={today} items={itemsBetween(days[0], days[days.length - 1])}
               overlaps={(t) => overlapsOn(t.due!, t, timed)} labelOf={labelOf} onDay={(d) => go("day", d)} onEdit={(t) => setEditing(t.id)} onToggle={toggle} />
           </div>
-        ) : <h2>{heading}</h2>}
+        ) : <h2 ref={title} tabIndex={-1}>{heading}</h2>}
         {groups.length === 0 && empty && <p className="empty">{empty}</p>}
         {groups.map((g) => (
           <section key={g.title}>
@@ -455,7 +482,8 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
             <ul className="tasks">
               {g.tasks.map((t) => (
                 <Row key={t.id} task={t} label={labelOf.get(t.label_id ?? "")} today={today} time={time} overlaps={isEvent(t) ? overlapsOn(t.due!, t, timed) : []}
-                  onToggle={g.later ? undefined : () => toggle(t)} onEdit={() => setEditing(t.id)} />
+                  onToggle={g.later ? undefined : () => toggle(t)} onEdit={() => setEditing(t.id)}
+                  move={isEvent(t) || t.completed_at || g.later ? undefined : <MoveMenu task={t} today={today} onMove={(d) => moveOne(t, d)} onPick={() => setPicking(t.id)} />} />
               ))}
             </ul>
           </section>
@@ -497,6 +525,10 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
             setEditing(null);
           }} />
       )}
+      {dated && (
+        <PickDate key={dated.id} task={dated} today={today} onMove={(d) => moveOne(dated, d)}
+          onClose={() => { setPicking(null); refocus.current = dated.id; }} />
+      )}
       {managing && (
         <EditLabels labels={labels} counts={counts} onClose={() => setManaging(false)}
           onAdd={(name, color) => {
@@ -535,8 +567,8 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
   );
 }
 
-function Row({ task: t, label, today, time, overlaps, onToggle, onEdit }: {
-  task: Task; label?: Label; today: string; time: string; overlaps: Task[]; onToggle?: () => void; onEdit: () => void;
+function Row({ task: t, label, today, time, overlaps, onToggle, onEdit, move }: {
+  task: Task; label?: Label; today: string; time: string; overlaps: Task[]; onToggle?: () => void; onEdit: () => void; /** The Move button, only for an open to-do. */ move?: React.ReactNode;
 }) {
   const event = isEvent(t);
   const past = event && (t.due! < today || (t.due === today && !!t.end_time && t.end_time <= time));
@@ -555,6 +587,7 @@ function Row({ task: t, label, today, time, overlaps, onToggle, onEdit }: {
           {t.repeat !== "none" && <span>{REPEATS[t.repeat]}</span>}
         </span>
       </button>
+      {move}
     </li>
   );
 }
