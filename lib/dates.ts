@@ -38,6 +38,20 @@ export function nextDue(due: string, repeat: Repeat, today: string, anchor: numb
 
 type Schedule = Pick<Task, "due" | "repeat" | "repeat_day">;
 
+/** The day of the month that a monthly or yearly repeat keeps to, even if it never saved one. */
+const anchorOf = ({ due, repeat, repeat_day }: Schedule) =>
+  due && (repeat === "monthly" || repeat === "yearly") ? repeat_day ?? toDate(due).getDate() : repeat_day;
+
+/**
+ * Moves a repeating to-do to its next date without finishing it. `skipped` is its new date and `original` puts it back.
+ * Null if it doesn't repeat.
+ */
+export function skipOnce(task: Schedule, today: string) {
+  const repeat_day = anchorOf(task);
+  const due = task.due && nextDue(task.due, task.repeat, today, repeat_day);
+  return due ? { skipped: { due, repeat_day }, original: { due: task.due, repeat_day: task.repeat_day } } : null;
+}
+
 /**
  * Moves an overdue to-do to today. `moved` is its new schedule and `original` puts it back.
  * Repeats count from the due date, so a new date can shift them, such as from Mondays to Thursdays.
@@ -46,7 +60,7 @@ type Schedule = Pick<Task, "due" | "repeat" | "repeat_day">;
  */
 export function moveToToday({ due, repeat, repeat_day }: Schedule, today: string): { moved: Schedule; original: Schedule; next: Schedule | null } {
   const original = { due, repeat, repeat_day };
-  const anchor = due && (repeat === "monthly" || repeat === "yearly") ? repeat_day ?? toDate(due).getDate() : repeat_day;
+  const anchor = anchorOf(original);
   const next = due && nextDue(due, repeat, today, anchor);
   if (!next || next === nextDue(today, repeat, today, anchor)) return { moved: { due: today, repeat, repeat_day: anchor }, original, next: null };
   return { moved: { due: today, repeat: "none", repeat_day: null }, original, next: { due: next, repeat, repeat_day: anchor } };

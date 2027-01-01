@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { comingRepeats, eventDays, monthWeeks, moveToToday, nextDue, nextEventDay, shiftMonth, weekOf } from "./dates.ts";
+import { comingRepeats, eventDays, monthWeeks, moveToToday, nextDue, nextEventDay, shiftMonth, skipOnce, weekOf } from "./dates.ts";
 import { parseQuickAdd } from "./parse.ts";
 import type { Repeat } from "./types.ts";
 
@@ -72,6 +72,33 @@ test("moving to today keeps repeats on their usual day", () => {
 
 test("moving to today remembers the day of a repeat that never saved one", () => {
   assert.equal(moveToToday({ due: "2027-01-30", repeat: "monthly", repeat_day: null }, "2027-01-31").moved.repeat_day, 30);
+});
+
+test("skipping moves a repeat to its next date, and can be undone", () => {
+  const skips = (due: string, repeat: Repeat, next: string) =>
+    assert.deepEqual(skipOnce({ due, repeat, repeat_day: null }, today), { skipped: { due: next, repeat_day: null }, original: { due, repeat_day: null } });
+  skips("2026-12-23", "daily", "2026-12-24");
+  skips("2026-12-25", "weekdays", "2026-12-28");
+  skips("2026-12-23", "weekly", "2026-12-30");
+  skips("2026-12-23", "biweekly", "2027-01-06");
+  skips("2026-12-30", "weekly", "2027-01-06"); // skipped early
+  skips("2026-12-01", "weekly", "2026-12-29"); // overdue
+});
+
+test("skipping keeps the original day after a short month", () => {
+  const skip = (due: string, repeat: Repeat, repeat_day: number | null) => skipOnce({ due, repeat, repeat_day }, today)?.skipped;
+  assert.deepEqual(skip("2027-01-31", "monthly", 31), { due: "2027-02-28", repeat_day: 31 });
+  assert.deepEqual(skip("2027-02-28", "monthly", 31), { due: "2027-03-31", repeat_day: 31 });
+  assert.deepEqual(skip("2028-02-29", "yearly", 29), { due: "2029-02-28", repeat_day: 29 });
+  assert.deepEqual(skip("2031-02-28", "yearly", 29), { due: "2032-02-29", repeat_day: 29 });
+  // One that never saved its day saves it now, and undo takes it off again.
+  assert.deepEqual(skipOnce({ due: "2027-01-31", repeat: "monthly", repeat_day: null }, today),
+    { skipped: { due: "2027-02-28", repeat_day: 31 }, original: { due: "2027-01-31", repeat_day: null } });
+});
+
+test("only a repeat with a date can be skipped", () => {
+  assert.equal(skipOnce({ due: "2026-12-23", repeat: "none", repeat_day: null }, today), null);
+  assert.equal(skipOnce({ due: null, repeat: "weekly", repeat_day: null }, today), null);
 });
 
 test("coming repeats fill the days on screen", () => {

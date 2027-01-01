@@ -129,6 +129,8 @@ You can also use symbols, such as `Call the dentist #personal @fri @3pm !high`.
 
 When you finish a repeating task, the next one is created. If you missed a few, it skips ahead to the next date after today.
 
+If you don't need to do it this time, open it and select **Skip this time**. It moves to that same next date without going into Done, and **Undo** puts the original date back. A monthly or yearly one keeps its day, so one for the 31st goes back to the 31st after a short month. Save or cancel any other edits in the window first.
+
 In **Today**, **Move all to today** next to Overdue gives everything listed there today's date, and **Undo** puts the original dates back. Repeats keep their usual day: if you move Monday's weekly to-do to Thursday, Thursday's becomes a one-time to-do and the weekly one carries on from the next Monday.
 
 ## Week and month
