@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { overlapsOf, overlapsOn, timedEvents } from "@/lib/overlaps";
-import { addDays, comingRepeats, eventDays, friendlyDay, friendlyTime, isRealDay, monthWeeks, moveToToday, nextDue, nextEventDay, shiftMonth, toDate, toDay, weekOf } from "@/lib/dates";
+import { addDays, comingRepeats, eventDays, friendlyDay, friendlyTime, isRealDay, monthWeeks, moveToToday, nextDue, nextEventDay, shiftMonth, skipOnce, toDate, toDay, weekOf } from "@/lib/dates";
 import { parseQuickAdd } from "@/lib/parse";
 import { saveAll, withRows } from "@/lib/queue";
 import { supabase, type Store } from "@/lib/store";
@@ -203,6 +203,13 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
   }
 
   const toggle = (t: Task) => (t.completed_at ? reopen(t.id) : complete(t));
+
+  function skip(t: Task) {
+    const dates = skipOnce(t, today);
+    if (!dates) return;
+    patchTask(t.id, dates.skipped);
+    setToast({ text: `Skipped. Next one: ${friendlyDay(dates.skipped.due, today)}`, undo: () => patchTask(t.id, dates.original) });
+  }
 
   function remove(t: Task) {
     dropTask(t.id);
@@ -482,6 +489,7 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
         <EditTask key={edited.id} task={edited} labels={labels} onClose={() => setEditing(null)} onDelete={() => remove(edited)}
           today={today} overlaps={(slot) => overlapsOf(slot, timed, today, lastDay)}
           onToggle={() => { toggle(edited); setEditing(null); }}
+          onSkip={!isEvent(edited) && !edited.completed_at && skipOnce(edited, today) ? () => { skip(edited); setEditing(null); } : undefined}
           onSave={(f) => {
             const next = { ...f, ...timing(f.due ?? (f.kind === "event" ? today : null), f.start_time ?? null, f.end_time ?? null, f.remind_before ?? null, today) };
             const moved = next.due !== edited.due || f.repeat !== edited.repeat;

@@ -19,8 +19,8 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   );
 }
 
-export function EditTask({ task, labels, today, overlaps, onSave, onToggle, onDelete, onClose }: {
-  task: Task; labels: Label[]; today: string; overlaps: (slot: Slot) => Overlap[]; onSave: (fields: Partial<Task>) => void; onToggle: () => void; onDelete: () => void; onClose: () => void;
+export function EditTask({ task, labels, today, overlaps, onSave, onToggle, onSkip, onDelete, onClose }: {
+  task: Task; labels: Label[]; today: string; overlaps: (slot: Slot) => Overlap[]; onSave: (fields: Partial<Task>) => void; onToggle: () => void; /** Only for an open to-do that repeats. */ onSkip?: () => void; onDelete: () => void; onClose: () => void;
 }) {
   const [draft, setDraft] = useState(task);
   const [changed, setChanged] = useState(false);
@@ -31,7 +31,12 @@ export function EditTask({ task, labels, today, overlaps, onSave, onToggle, onDe
   return (
     <Modal title={event ? "Edit event" : "Edit to-do"} onClose={onClose}>
       {/* Events pass by themselves, so only a to-do can be marked done. Off once something is edited, so those edits can't be lost. */}
-      {!event && <button type="button" className="quiet toggle" disabled={changed} onClick={onToggle}>{task.completed_at ? "Mark not done" : "Mark done"}</button>}
+      {!event && (
+        <div className="toggle">
+          <button type="button" className="quiet" disabled={changed} onClick={onToggle}>{task.completed_at ? "Mark not done" : "Mark done"}</button>
+          {onSkip && <button type="button" className="quiet" disabled={changed} onClick={onSkip}>Skip this time</button>}
+        </div>
+      )}
       <form onSubmit={(e) => {
         e.preventDefault();
         const title = draft.title.trim();
