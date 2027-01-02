@@ -180,8 +180,12 @@ dialog .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .gap { flex: 1; }
 dialog .tick { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; color: var(--ink); cursor: pointer; }
 .tick input { flex: none; width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: var(--act); }
-.foot { margin-top: 32px; padding-top: 12px; border-top: 1px solid var(--line); }
+.foot { display: flex; flex-wrap: wrap; column-gap: 24px; margin-top: 32px; padding-top: 12px; border-top: 1px solid var(--line); }
 .foot button { padding-inline: 0; font-size: 14px; color: var(--soft); }
+.downloads li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-block: 14px; border-top: 1px solid var(--line); }
+.downloads div { flex: 1 1 220px; }
+.downloads h3 { margin: 0; }
+.downloads ~ [role]:not(:empty) { margin-top: 12px; }
 .labels li { display: flex; gap: 8px; margin-bottom: 8px; }
 .labels button { flex: none; }
 input[type=color] { flex: none; width: 48px; padding: 4px; }

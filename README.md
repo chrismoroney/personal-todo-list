@@ -180,6 +180,17 @@ Each time is called "Work meeting", or whatever you choose. Select one to give i
 
 The planner checks for changes when you open it and about every 15 minutes while it's open. The iPhone app and its widgets check too, about every 30 minutes. Outlook can take a few hours to update the link itself. **Work calendar > Disconnect** removes the link, the events and your names for them.
 
+## Download your data
+
+At the bottom of the planner, select **Download my data**. There are two choices:
+
+- **Backup** saves one JSON file with every event, to-do and label, including everything you've finished. It also has a version number and the date it was made. The planner can't restore from one yet.
+- **Calendar file** saves your events, with their repeats, as an `.ics` file that other calendar apps can open. To-dos and reminders aren't in it. Times have no time zone, like in the planner, so 3 PM is 3 PM wherever you open it. An app that ignores this may show times shifted, so check a few after you import.
+
+Busy times from the work calendar are in neither file, and nor are its link, your account details or any keys. The files are made in your browser and sent nowhere. If some of your data can't be loaded, you get an error and no file.
+
+It works in demo mode too. The iPhone app can't save files, so use Safari there.
+
 ## Where things are
 
 | Path | What it holds |
@@ -191,10 +202,11 @@ The planner checks for changes when you open it and about every 15 minutes while
 | `lib/queue.ts` | Changes waiting to be saved, and trying them again |
 | `lib/dates.ts`, `lib/parse.ts`, `lib/plain.ts` | Repeat rules, calendar dates, moving to-dos and quick add |
 | `widget/scriptable.js` | The iPhone widget |
+| `lib/download.ts`, `components/Download.tsx` | Making the backup and calendar files, and the window for them |
 | `lib/overlaps.ts` | Finding events at the same time |
 | `lib/outlook.ts`, `app/api/work/route.ts` | Reading the work calendar and fetching it |
 | `ios/` | The iPhone app, its widgets and reminders |
 | `supabase/schema.sql` | Tables and access rules |
 | `email-check/` | What the scheduled email check does, and how it reaches the list |
 
-Run `npm test` for the repeat, calendar, quick add, saving and work calendar tests, and `npm run build` to check the whole app.
+Run `npm test` for the repeat, calendar, quick add, saving, work calendar and download tests, and `npm run build` to check the whole app.

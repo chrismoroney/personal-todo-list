@@ -9,6 +9,7 @@ import type { Kind, Label, Task } from "@/lib/types";
 import { usePlanner } from "@/lib/usePlanner";
 import { Calendar, Dots, isEvent, tally, type Item } from "./Calendar";
 import { EditLabels, EditTask } from "./Dialogs";
+import { DownloadData } from "./Download";
 import { Filters } from "./Filters";
 import { MoveMenu, PickDate, moveButtonId } from "./Move";
 import { Overlaps } from "./Overlaps";
@@ -83,6 +84,7 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
   const [picking, setPicking] = useState<string | null>(null);
   const [managing, setManaging] = useState(false);
   const [workOpen, setWorkOpen] = useState(false);
+  const [downloading, setDownloading] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);
   const [adding, setAdding] = useState(false);
   const addBox = useRef<HTMLInputElement>(null);
@@ -489,11 +491,10 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
           </section>
         ))}
         {view === "done" && !q && groups.length > 0 && <p className="hint">Shows your 200 most recent.</p>}
-        {store.checkWork && (
-          <p className="foot">
-            <button className="plain" onClick={() => setWorkOpen(true)}>{!data.work ? "Connect your work calendar" : data.work.problem ? "Work calendar needs a look" : "Work calendar"}</button>
-          </p>
-        )}
+        <p className="foot">
+          {store.checkWork && <button className="plain" onClick={() => setWorkOpen(true)}>{!data.work ? "Connect your work calendar" : data.work.problem ? "Work calendar needs a look" : "Work calendar"}</button>}
+          <button className="plain" onClick={() => setDownloading(true)}>Download my data</button>
+        </p>
       </main>
 
       {edited?.work_id && (
@@ -513,6 +514,7 @@ export function Planner({ store, email, demo }: { store: Store; email?: string; 
           onSave={async (settings) => { await store.checkWork!(settings); reload(); setToast({ text: data.work ? "Work calendar updated" : "Work calendar connected" }); }}
           onRemove={async () => { await store.removeWork!(); reload(); setToast({ text: "Work calendar removed" }); }} />
       )}
+      {downloading && <DownloadData store={store} unsaved={waiting > 0} inApp={!!reminders} onClose={() => setDownloading(false)} />}
       {edited && !edited.work_id && (
         <EditTask key={edited.id} task={edited} labels={labels} onClose={() => setEditing(null)} onDelete={() => remove(edited)}
           today={today} overlaps={(slot) => overlapsOf(slot, timed, today, lastDay)}
