@@ -14,6 +14,8 @@ type Row = { id: string };
 /** Any save may be tried again after it got through, so each one has to be safe to repeat. Throws Unreachable if the connection failed. */
 export interface Store {
   load(): Promise<Data>;
+  /** Every label, event and to-do, however long ago it was finished, without the work calendar's busy times. Throws if any of it can't be loaded. */
+  loadAll(): Promise<{ tasks: Task[]; labels: Label[] }>;
   /** Adds a row, or does nothing if it's already there. */
   insert(table: "tasks" | "labels", row: Task | Label): Promise<void>;
   /** Adds the next task in a repeat, or does nothing if another device already did. */
@@ -67,6 +69,25 @@ export function cloudStore(db: NonNullable<typeof supabase>): Store {
       check(work.error);
       return { tasks: [...open, ...((done.data ?? []) as Task[])], labels: (labels.data ?? []) as Label[], work: work.data as WorkCalendar | null };
     },
+    async loadAll() {
+      // Goes by id, so a row that changes on another device between pages can't be missed or come twice.
+      async function all<T extends Row>(table: "tasks" | "labels", columns: string) {
+        const rows: T[] = [];
+        for (;;) {
+          let page = db.from(table).select(columns).order("id").limit(1000);
+          if (table === "tasks") page = page.is("work_id", null);
+          if (rows.length) page = page.gt("id", rows[rows.length - 1].id);
+          const { data, error } = await page;
+          check(error);
+          if (!data) throw new Error("No reply.");
+          // A short page may only mean that the server allows fewer at a time, so go on until one is empty.
+          if (!data.length) return rows;
+          rows.push(...(data as unknown as T[]));
+        }
+      }
+      const tasks = await all<Task>("tasks", TASK);
+      return { tasks, labels: await all<Label>("labels", "id,name,color,created_at") };
+    },
     async insert(table, row) {
       await save(db.from(table).upsert(row as never, { onConflict: "id", ignoreDuplicates: true }));
     },
@@ -119,6 +140,10 @@ export function demoStore(): Store {
   };
   return {
     async load() { return read(); },
+    async loadAll() {
+      const { tasks, labels } = read();
+      return { tasks: tasks.filter((t) => !t.work_id), labels };
+    },
     async insert(table, row) { write((d) => { (d[table] as Row[]) = withRows<Row>(d[table], row); }); },
     async insertRepeat(task) {
       write((d) => { if (!d.tasks.some((t) => t.repeat_from === task.repeat_from)) d.tasks = withRows(d.tasks, task); });
